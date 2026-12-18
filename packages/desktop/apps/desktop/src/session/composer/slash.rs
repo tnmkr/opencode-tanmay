@@ -251,6 +251,27 @@ impl App {
     }
 
     pub fn run_slash(&mut self, text: &str, tx: &mut Tx) -> bool {
+        if let Some((name, words)) = opencode_feature_composer_input::slash::parse_slash(text.trim())
+            && name == "btw"
+        {
+            let quotes = self.kernel.slots.get(&crate::quote::QUOTE).quotes();
+            if let Some(question) = btw_question(words, &quotes) {
+                let ran = opencode_feature_composer_input::slash::run_slash(self, &format!("/btw {question}"), tx);
+                if ran {
+                    let q = self.kernel.slots.get_mut(&crate::quote::QUOTE);
+                    let keys: Vec<u64> = q
+                        .items
+                        .iter()
+                        .filter(|item| item.comment.quote().is_some())
+                        .map(|item| item.key)
+                        .collect();
+                    for key in keys {
+                        q.remove(key);
+                    }
+                }
+                return ran;
+            }
+        }
         opencode_feature_composer_input::slash::run_slash(self, text, tx)
     }
 
@@ -261,6 +282,21 @@ impl App {
     pub fn slash_command(&self, text: &str) -> Option<(String, String)> {
         opencode_feature_composer_input::slash::slash_command(self, text)
     }
+}
+
+/// The `/btw` question with any attached quote cards, in attachment order. None when the
+/// composer has no quote cards, leaving `/btw` unchanged.
+fn btw_question(question: &str, comments: &[opencode_kit::quote::PromptComment]) -> Option<String> {
+    let mut out = question.to_owned();
+    let mut has_quote = false;
+    for quote in comments.iter().filter_map(opencode_kit::quote::PromptComment::quote) {
+        if !out.is_empty() {
+            out.push_str("\n\n");
+        }
+        out.push_str(&quote.prompt_text());
+        has_quote = true;
+    }
+    has_quote.then_some(out)
 }
 
 /// The `/` popover over the composer.
