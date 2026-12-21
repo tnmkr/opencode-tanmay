@@ -34,8 +34,9 @@ module.exports = plugin.defineWindow((ctx) => {
     let counter = 0;
 
     // One composer editor shared by every side-chat tab; each tab keeps its own draft while
-    // another is focused.
+    // another is focused. One comment editor edits the selected pending quote's comment.
     const editor = ctx.CreateEditor("");
+    const commentEditor = ctx.CreateEditor("");
     const drafts = {};
     let activeDraft = null;
 
@@ -48,6 +49,9 @@ module.exports = plugin.defineWindow((ctx) => {
         if (activeDraft != null && activeDraft !== key) {
             drafts[activeDraft] = editor.Text();
         }
+        if (editingQuote != null && editingQuote.key !== key) {
+            closeQuoteComment();
+        }
         activeDraft = key;
         editor.SetText(drafts[key] ?? "");
     }
@@ -58,12 +62,61 @@ module.exports = plugin.defineWindow((ctx) => {
         }
     });
 
-    // Quotes selected inside a side-chat answer wait above its composer until sent.
+    // Quotes selected inside a side-chat answer wait above its composer until sent, each with an
+    // optional comment.
     const pendingQuotes = {};
+    let quoteSeq = 0;
+    let editingQuote = null;
 
     function quotesFor(session, id) {
         return pendingQuotes[draftKey(session, id)] || [];
     }
+
+    function quoteEditing(session, id, quoteId) {
+        return editingQuote != null && editingQuote.key === draftKey(session, id) && editingQuote.quoteId === quoteId;
+    }
+
+    function editingQuoteFor(session, id) {
+        return editingQuote != null && editingQuote.key === draftKey(session, id) ? editingQuote.quoteId : null;
+    }
+
+    function closeQuoteComment() {
+        if (editingQuote == null) {
+            return;
+        }
+        editingQuote = null;
+        commentEditor.Blur();
+        refresh();
+    }
+
+    function toggleQuoteComment(session, id, quoteId) {
+        if (quoteEditing(session, id, quoteId)) {
+            closeQuoteComment();
+            return;
+        }
+        const quote = quotesFor(session, id).find((q) => q.id === quoteId);
+        if (quote == null) {
+            return;
+        }
+        editingQuote = { key: draftKey(session, id), quoteId };
+        commentEditor.SetText(quote.comment || "");
+        refresh();
+        commentEditor.Focus();
+    }
+
+    commentEditor.Changed.Connect((text) => {
+        if (editingQuote == null) {
+            return;
+        }
+        const list = pendingQuotes[editingQuote.key];
+        if (!list) {
+            return;
+        }
+        const quote = list.find((q) => q.id === editingQuote.quoteId);
+        if (quote != null) {
+            quote.comment = text;
+        }
+    });
 
     function quoteBlock(text) {
         return text
@@ -78,24 +131,29 @@ module.exports = plugin.defineWindow((ctx) => {
             return;
         }
         const key = draftKey(session, id);
-        pendingQuotes[key] = (pendingQuotes[key] || []).concat([{ text: quote }]);
+        quoteSeq += 1;
+        pendingQuotes[key] = (pendingQuotes[key] || []).concat([{ id: quoteSeq, text: quote, comment: "" }]);
         activate(session, id);
         editor.Focus();
         refresh();
     }
 
-    function removeQuote(session, id, index) {
+    function removeQuote(session, id, quoteId) {
         const key = draftKey(session, id);
         const list = pendingQuotes[key];
-        if (!list || index < 0 || index >= list.length) {
+        if (!list) {
             return;
         }
-        const next = list.slice();
-        next.splice(index, 1);
+        const next = list.filter((q) => q.id !== quoteId);
         if (next.length === 0) {
             delete pendingQuotes[key];
         } else {
             pendingQuotes[key] = next;
+        }
+        if (editingQuote != null && editingQuote.key === key && editingQuote.quoteId === quoteId) {
+            editingQuote = null;
+            commentEditor.SetText("");
+            commentEditor.Blur();
         }
         refresh();
     }
@@ -249,6 +307,7 @@ module.exports = plugin.defineWindow((ctx) => {
         state,
         saved,
         editor,
+        commentEditor,
         copied: {},
         refresh,
         unread: (session, id) => unread[`${session}\n${id}`] === true,
@@ -257,6 +316,11 @@ module.exports = plugin.defineWindow((ctx) => {
             const key = draftKey(session, id);
             delete drafts[key];
             delete pendingQuotes[key];
+            if (editingQuote != null && editingQuote.key === key) {
+                editingQuote = null;
+                commentEditor.SetText("");
+                commentEditor.Blur();
+            }
             if (activeDraft === key) {
                 activeDraft = null;
                 editor.SetText("");
@@ -265,6 +329,10 @@ module.exports = plugin.defineWindow((ctx) => {
         quotesFor,
         addQuote,
         removeQuote,
+        quoteEditing,
+        editingQuoteFor,
+        toggleQuoteComment,
+        closeQuoteComment,
         followUp: (session, id, text) => {
             const typed = (text || "").trim();
             const key = draftKey(session, id);
@@ -279,7 +347,9 @@ module.exports = plugin.defineWindow((ctx) => {
                 parts.push(typed);
             }
             for (const quote of quotes) {
-                parts.push(quoteBlock(quote.text));
+                const block = quoteBlock(quote.text);
+                const comment = (quote.comment || "").trim();
+                parts.push(comment === "" ? block : `${block}\n\n${comment}`);
             }
             const question = parts.join("\n\n");
             if (question === "") {
@@ -290,6 +360,11 @@ module.exports = plugin.defineWindow((ctx) => {
             editor.SetText("");
             if (activeDraft != null) {
                 drafts[activeDraft] = "";
+            }
+            if (editingQuote != null && editingQuote.key === key) {
+                editingQuote = null;
+                commentEditor.SetText("");
+                commentEditor.Blur();
             }
             delete pendingQuotes[key];
             refresh();

@@ -18,5 +18,8 @@
   "copy": "Copy answer",
   "followUp.placeholder": "Ask a follow-up…",
   "followUp.send": "Send",
-  "followUp.removeQuote": "Remove quote"
+  "followUp.removeQuote": "Remove quote",
+  "followUp.addQuoteComment": "Add comment",
+  "followUp.editQuoteComment": "Edit comment",
+  "followUp.quoteCommentPlaceholder": "Add a comment…"
 }

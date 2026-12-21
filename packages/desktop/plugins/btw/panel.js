@@ -240,6 +240,13 @@ const QUOTE_TEXT = Object.freeze({
     grow: 1,
     minW: 0,
 });
+const QUOTE_COMMENT = Object.freeze({
+    size: 12,
+    weight: "regular",
+    lineHeight: 18,
+    color: "text-muted",
+    wrap: true,
+});
 
 function meta(words, truncate) {
     return ui.text(words, truncate ? META_CUT : META);
@@ -371,10 +378,14 @@ function failed(env, view, session, id, failure, key) {
     ]);
 }
 
-function quoteCard(env, session, id, quote, index) {
-    const tip = env.I18n.T("followUp.removeQuote");
+function quoteCard(env, session, id, quote) {
+    const I18n = env.I18n;
+    const editing = env.quoteEditing(session, id, quote.id);
+    const comment = (quote.comment || "").trim();
+    const commentTip = I18n.T(comment === "" ? "followUp.addQuoteComment" : "followUp.editQuoteComment");
+    const removeTip = I18n.T("followUp.removeQuote");
     const preview = quote.text.length > 240 ? `${quote.text.slice(0, 240).trimEnd()}…` : quote.text;
-    return ui.row({ ...QUOTE_CARD, key: `btw-quote-${index}` }, [
+    const body = [
         ui.text(
             preview
                 .split("\n")
@@ -382,16 +393,63 @@ function quoteCard(env, session, id, quote, index) {
                 .join("\n"),
             QUOTE_TEXT
         ),
-        ui.iconButton({
-            key: `btw-quote-remove-${index}`,
-            icon: "close",
-            label: tip,
-            help: tip,
-            size: "small",
-            variant: "ghost-muted",
-            onPress: () => env.removeQuote(session, id, index),
-        }),
-    ]);
+    ];
+    if (comment !== "" && !editing) {
+        body.push(ui.text(comment, QUOTE_COMMENT));
+    }
+    const rows = [
+        ui.row({ key: `btw-quote-head-${quote.id}`, w: "full", gap: 6, align: "center" }, [
+            ui.col(
+                {
+                    key: `btw-quote-body-${quote.id}`,
+                    role: "button",
+                    label: commentTip,
+                    help: commentTip,
+                    grow: 1,
+                    minW: 0,
+                    gap: 4,
+                    onPress: () => env.toggleQuoteComment(session, id, quote.id),
+                },
+                body
+            ),
+            ui.iconButton({
+                key: `btw-quote-comment-${quote.id}`,
+                icon: "comment",
+                label: commentTip,
+                help: commentTip,
+                size: "small",
+                variant: "ghost-muted",
+                onPress: () => env.toggleQuoteComment(session, id, quote.id),
+            }),
+            ui.iconButton({
+                key: `btw-quote-remove-${quote.id}`,
+                icon: "close",
+                label: removeTip,
+                help: removeTip,
+                size: "small",
+                variant: "ghost-muted",
+                onPress: () => env.removeQuote(session, id, quote.id),
+            }),
+        ]),
+    ];
+    if (editing) {
+        rows.push(
+            ui.field({
+                key: `btw-quote-comment-field-${quote.id}`,
+                editor: env.commentEditor,
+                multiline: true,
+                grow: 1,
+                shrink: true,
+                minW: 0,
+                minH: 32,
+                maxH: 120,
+                placeholder: I18n.T("followUp.quoteCommentPlaceholder"),
+                label: I18n.T("followUp.quoteCommentPlaceholder"),
+                onSubmit: () => env.closeQuoteComment(),
+            })
+        );
+    }
+    return ui.col({ ...QUOTE_CARD, key: `btw-quote-${quote.id}` }, rows);
 }
 
 // The follow-up composer under the conversation. `Mod+Enter` or Send submits; the field is
@@ -400,13 +458,14 @@ function composer(env, view, session, id, running) {
     const I18n = env.I18n;
     const look = `${env.Theme.Current().id}:${env.Theme.IsDark()}:${I18n.Locale().id}`;
     const quotes = env.quotesFor(session, id);
+    const editingQuote = env.editingQuoteFor(session, id);
     const empty = env.editor.Text().trim() === "" && quotes.length === 0;
-    const quoteVersion = quotes.map((quote) => quote.text).join("\u0000");
+    const quoteVersion = quotes.map((quote) => `${quote.id}:${quote.text}:${quote.comment || ""}`).join("\u0000");
     return view.Memo(
         `btw-composer-${id}`,
-        `${running}:${empty}:${quoteVersion}:${env.editor.Version()}:${look}`,
+        `${running}:${empty}:${quoteVersion}:${editingQuote ?? ""}:${env.editor.Version()}:${env.commentEditor.Version()}:${look}`,
         () => {
-            const rows = quotes.map((quote, index) => quoteCard(env, session, id, quote, index));
+            const rows = quotes.map((quote) => quoteCard(env, session, id, quote));
             rows.push(
                 ui.row(COMPOSER_ROW, [
                     ui.field({
