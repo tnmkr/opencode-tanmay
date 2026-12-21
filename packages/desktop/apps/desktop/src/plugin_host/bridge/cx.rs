@@ -172,6 +172,8 @@ pub enum Request {
     PanelQuoteBusy { target: String, busy: bool },
     /// Clears the drained quotes of a plugin panel (`PanelQuotes:Drain`).
     PanelQuoteDrain { target: String },
+    /// Replaces a plugin panel's pending quotes with persisted ones (`PanelQuotes:Restore`).
+    PanelQuoteRestore { target: String, quotes: Vec<crate::quote::PanelQuoteItem> },
     /// Clears the quote a direct send from the editor requested (`PanelQuotes:TakeSend`).
     PanelQuoteTakeSend { target: String },
     /// Flushes newly constructed in-memory custom diff documents into `CUSTOM_DIFFS`.

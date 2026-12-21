@@ -21,6 +21,7 @@ pub mod editor;
 mod host;
 pub mod machine;
 pub mod place;
+mod restore;
 
 pub use editor::{FollowUp, SendResult, send_result};
 pub use machine::Origin;

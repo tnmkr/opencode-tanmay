@@ -754,8 +754,10 @@ Host-rendered quote toolbar, comment editor and cards for a plugin panel's own d
 | `.SetBusy` | `(target: string, busy: boolean) => void` | Marks the panel's chat as running so direct-send from the quote editor waits. |
 | `.List` | `(target: string) => PanelQuote[]` | Lists the quotes waiting in the panel's composer. |
 | `.Revision` | `(target: string) => number` | A number that changes when the panel quote draft state changes (cards, comments, or the open editor). |
+| `.Restore` | `(target: string, quotes: PanelQuote[]) => void` | Replaces the panel's pending quotes with persisted `quotes` (used when the plugin restores a tab's saved draft). |
 | `.Drain` | `(target: string) => PanelQuote[]` | Returns the quotes waiting in the panel's composer (including an open editor's draft comment) and clears them. |
 | `.TakeSend` | `(target: string) => PanelQuote[]` | Returns and clears the quote a direct send from the editor requested. |
+| `.Changed` | `Signal<[string]>` | Fires with `target` when its pending quote cards or comments change, so the plugin can persist them. |
 | `.SendRequested` | `Signal<[string]>` | Fires with `target` when Ctrl+Return in the quote editor sends that quote as the panel's next turn. |
 
 ### Secrets

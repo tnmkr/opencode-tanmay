@@ -523,6 +523,7 @@ pub(super) fn apply(app: &mut App, plugin: &std::rc::Rc<str>, request: Request, 
             tx.instant();
         }
         Request::PanelQuoteDrain { target } => crate::quote::panel_drain(app, &target, tx),
+        Request::PanelQuoteRestore { target, quotes } => crate::quote::panel_restore(app, &target, quotes, tx),
         Request::PanelQuoteTakeSend { target } => crate::quote::panel_take_send(app, &target, tx),
         Request::CustomDiffFlush => crate::plugin_host::native::custom_diff::flush_pending(app),
         Request::CustomDiffFocus { id, path } => {

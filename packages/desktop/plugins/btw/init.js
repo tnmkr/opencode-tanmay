@@ -28,6 +28,8 @@ module.exports = plugin.defineWindow((ctx) => {
     const Store = ctx.GetService("Store");
     const PanelQuotes = ctx.GetService("PanelQuotes");
     const chats = Store.SessionValue("chats", { chats: [] });
+    const draftsStore = Store.SessionValue("drafts", { drafts: {} });
+    const quotesStore = Store.SessionValue("quotes", { quotes: {} });
     const state = machine.new();
     // Window-half redraw signal: bumps only this plugin half's epoch without invalidating unrelated plugins.
     const changed = ctx.CreateSignal();
@@ -42,8 +44,11 @@ module.exports = plugin.defineWindow((ctx) => {
     const editor = ctx.CreateEditor("");
     const drafts = {};
     let activeDraft = null;
+    let activeInfo = null;
     // Panel quote targets this window registered, keyed by target: `{ session, id, busy }`.
     const targets = {};
+    // Last persisted quote-list signature per target, so store writes happen only on changes.
+    const persistedQuotes = {};
 
     function draftKey(session, id) {
         return `${session}\n${id}`;
@@ -53,11 +58,90 @@ module.exports = plugin.defineWindow((ctx) => {
         return `btw:${session}:${id}`;
     }
 
+    function storeMap(store, session, field) {
+        const value = store.Get(session);
+        return value && typeof value === "object" && value[field] && typeof value[field] === "object"
+            ? value[field]
+            : {};
+    }
+
+    function loadPersistedQuotes(session, id) {
+        const list = storeMap(quotesStore, session, "quotes")[id];
+        return Array.isArray(list)
+            ? list
+                  .map((q) => ({ text: String((q && q.text) || ""), comment: String((q && q.comment) || "") }))
+                  .filter((q) => q.text.trim() !== "")
+            : [];
+    }
+
+    function savePersistedQuotes(session, id, list) {
+        const map = { ...storeMap(quotesStore, session, "quotes") };
+        if (list.length === 0) {
+            delete map[id];
+        } else {
+            map[id] = list.map((q) => ({ text: String(q.text || ""), comment: String(q.comment || "") }));
+        }
+        quotesStore.Set(session, { quotes: map });
+    }
+
+    function persistQuotes(session, id, list) {
+        const target = targetKey(session, id);
+        const info = targets[target];
+        const normalized = (list || [])
+            .map((q) => ({ text: String((q && q.text) || ""), comment: String((q && q.comment) || "") }))
+            .filter((q) => q.text.trim() !== "");
+        if (info != null && info.hydrating) {
+            // A restore queued for this target hasn't landed yet; an empty host list is not a
+            // deletion and must not wipe the persisted quotes.
+            if (normalized.length === 0) {
+                return;
+            }
+            info.hydrating = false;
+        }
+        const signature = JSON.stringify(normalized);
+        if (persistedQuotes[target] === signature) {
+            return;
+        }
+        persistedQuotes[target] = signature;
+        savePersistedQuotes(session, id, normalized);
+    }
+
+    function loadPersistedDraft(session, id) {
+        const text = storeMap(draftsStore, session, "drafts")[id];
+        return typeof text === "string" ? text : "";
+    }
+
+    function savePersistedDraft(session, id, text) {
+        const map = { ...storeMap(draftsStore, session, "drafts") };
+        if (text === "") {
+            delete map[id];
+        } else {
+            map[id] = text;
+        }
+        draftsStore.Set(session, { drafts: map });
+    }
+
     function registerTarget(session, id) {
         const target = targetKey(session, id);
         if (targets[target] == null) {
-            targets[target] = { session, id, busy: false };
+            const persisted = loadPersistedQuotes(session, id);
+            persistedQuotes[target] = JSON.stringify(persisted);
+            targets[target] = { session, id, busy: false, hydrating: false };
+            const key = draftKey(session, id);
+            if (!(key in drafts)) {
+                const saved = loadPersistedDraft(session, id);
+                if (saved !== "") {
+                    drafts[key] = saved;
+                }
+            }
             PanelQuotes.Register(target, session, "main", id);
+            if (persisted.length > 0) {
+                const current = PanelQuotes.List(target) || [];
+                if (current.length === 0) {
+                    targets[target].hydrating = true;
+                    PanelQuotes.Restore(target, persisted);
+                }
+            }
         }
         return target;
     }
@@ -65,7 +149,23 @@ module.exports = plugin.defineWindow((ctx) => {
     function unregisterTarget(session, id) {
         const target = targetKey(session, id);
         delete targets[target];
+        delete persistedQuotes[target];
         PanelQuotes.Remove(target);
+    }
+
+    function saveQuotesForTarget(target) {
+        const info = targets[target];
+        if (info == null) {
+            return;
+        }
+        const list = PanelQuotes.List(target) || [];
+        if (info.hydrating) {
+            if (list.length === 0) {
+                return;
+            }
+            info.hydrating = false;
+        }
+        persistQuotes(info.session, info.id, list);
     }
 
     function setBusy(session, id, busy) {
@@ -85,14 +185,25 @@ module.exports = plugin.defineWindow((ctx) => {
         const key = draftKey(session, id);
         if (activeDraft != null && activeDraft !== key) {
             drafts[activeDraft] = editor.Text();
+            if (activeInfo != null) {
+                savePersistedDraft(activeInfo.session, activeInfo.id, drafts[activeDraft]);
+            }
+        }
+        if (!(key in drafts)) {
+            const saved = loadPersistedDraft(session, id);
+            drafts[key] = saved;
         }
         activeDraft = key;
+        activeInfo = { session, id };
         editor.SetText(drafts[key] ?? "");
     }
 
     editor.Changed.Connect((text) => {
         if (activeDraft != null) {
             drafts[activeDraft] = text;
+        }
+        if (activeInfo != null) {
+            savePersistedDraft(activeInfo.session, activeInfo.id, text);
         }
     });
 
@@ -301,6 +412,7 @@ module.exports = plugin.defineWindow((ctx) => {
         });
     }
 
+    PanelQuotes.Changed.Connect((target) => saveQuotesForTarget(target));
     PanelQuotes.SendRequested.Connect((target) => sendRequested(target));
 
     const env = {
@@ -320,11 +432,15 @@ module.exports = plugin.defineWindow((ctx) => {
         setBusy,
         quotesList: (session, id) => PanelQuotes.List(targetKey(session, id)) || [],
         quoteRevision: (session, id) => PanelQuotes.Revision(targetKey(session, id)) || 0,
+        persistQuotes: (session, id, list) => persistQuotes(session, id, list),
         forget: (session, id) => {
             const key = draftKey(session, id);
             delete drafts[key];
+            savePersistedDraft(session, id, "");
+            savePersistedQuotes(session, id, []);
             if (activeDraft === key) {
                 activeDraft = null;
+                activeInfo = null;
                 editor.SetText("");
             }
             unregisterTarget(session, id);
@@ -342,12 +458,14 @@ module.exports = plugin.defineWindow((ctx) => {
             if (question === "") {
                 return;
             }
+            persistQuotes(session, id, []);
             const [agent, model] = sessionChoice(session);
             const now = System.Now();
             editor.SetText("");
             if (activeDraft === key) {
                 drafts[key] = "";
             }
+            savePersistedDraft(session, id, "");
             refresh();
             dispatch(session, {
                 type: "followed-up",
@@ -438,6 +556,9 @@ module.exports = plugin.defineWindow((ctx) => {
                 task.defer(refresh);
             }
             registerTarget(props.sessionId, id);
+            if (activeDraft == null) {
+                env.activate(props.sessionId, id);
+            }
             const [phase] = machine.view(state, saved(props.sessionId), props.sessionId, id);
             setBusy(props.sessionId, id, phase.kind === "running");
             return getPanel().render(env, view, props);

@@ -710,10 +710,11 @@ pub static PANEL_QUOTES_SERVICE: ServiceSpec = ServiceSpec {
         MethodSpec { name: "SetBusy", yields: false, halves: &[], params: &[ParamSpec { name: "target", ty: "string", optional: false }, ParamSpec { name: "busy", ty: "boolean", optional: false }], ret: "()" },
         MethodSpec { name: "List", yields: false, halves: &[], params: &[ParamSpec { name: "target", ty: "string", optional: false }], ret: "{ PanelQuote }" },
         MethodSpec { name: "Revision", yields: false, halves: &[], params: &[ParamSpec { name: "target", ty: "string", optional: false }], ret: "number" },
+        MethodSpec { name: "Restore", yields: false, halves: &[], params: &[ParamSpec { name: "target", ty: "string", optional: false }, ParamSpec { name: "quotes", ty: "{ PanelQuote }", optional: false }], ret: "()" },
         MethodSpec { name: "Drain", yields: false, halves: &[], params: &[ParamSpec { name: "target", ty: "string", optional: false }], ret: "{ PanelQuote }" },
         MethodSpec { name: "TakeSend", yields: false, halves: &[], params: &[ParamSpec { name: "target", ty: "string", optional: false }], ret: "{ PanelQuote }" },
     ],
-    signals: &[SignalSpec { name: "SendRequested", halves: &[] }],
+    signals: &[SignalSpec { name: "Changed", halves: &[] }, SignalSpec { name: "SendRequested", halves: &[] }],
 };
 
 /// Static contract descriptor for the `Secrets` service.
@@ -867,7 +868,7 @@ impl ServiceName {
                 Half::App => &[],
             },
             Self::PanelQuotes => match half {
-                Half::Window => &["SendRequested"],
+                Half::Window => &["Changed", "SendRequested"],
                 Half::App => &[],
             },
             Self::Secrets => &[],

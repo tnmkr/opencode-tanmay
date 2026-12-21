@@ -431,6 +431,7 @@ panel.render = function (env, view, props) {
     const id = props.instance ?? "";
     const target = env.targetKey(session, id);
     const quotes = env.quotesList(session, id);
+    env.persistQuotes(session, id, quotes);
     const quoteRevision = env.quoteRevision(session, id);
     const scrollKey = `btw-scroll-${id}`;
     const [phase, info, turns] = machine.view(env.state, env.saved(session), session, id);

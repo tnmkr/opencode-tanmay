@@ -3086,8 +3086,10 @@
       { "name": "SetBusy", "kind": "method", "sig": "(target: string, busy: boolean) -> ()", "doc": "Marks the panel's chat as running so direct-send from the quote editor waits." },
       { "name": "List", "kind": "method", "sig": "(target: string) -> { PanelQuote }", "doc": "Lists the quotes waiting in the panel's composer." },
       { "name": "Revision", "kind": "method", "sig": "(target: string) -> number", "doc": "A number that changes when the panel quote draft state changes (cards, comments, or the open editor)." },
+      { "name": "Restore", "kind": "method", "sig": "(target: string, quotes: { PanelQuote }) -> ()", "doc": "Replaces the panel's pending quotes with persisted `quotes` (used when the plugin restores a tab's saved draft)." },
       { "name": "Drain", "kind": "method", "sig": "(target: string) -> { PanelQuote }", "doc": "Returns the quotes waiting in the panel's composer (including an open editor's draft comment) and clears them." },
       { "name": "TakeSend", "kind": "method", "sig": "(target: string) -> { PanelQuote }", "doc": "Returns and clears the quote a direct send from the editor requested." },
+      { "name": "Changed", "kind": "signal", "payload": "string", "doc": "Fires with `target` when its pending quote cards or comments change, so the plugin can persist them." },
       { "name": "SendRequested", "kind": "signal", "payload": "string", "doc": "Fires with `target` when Ctrl+Return in the quote editor sends that quote as the panel's next turn." }
     ] },
     { "name": "Secrets", "halves": ["window", "app"], "rust": true, "since": "1.15", "doc": "OS-backed encrypted secret storage (macOS Keychain, Windows Credential Manager, Linux Secret Service), namespaced per plugin (`opencode.plugin.<id>`) at the API boundary. Fail-closed: never falls back to plaintext files. Keys must match `[A-Za-z0-9._-]` (1..128 bytes, no leading `-`), and values are capped uniformly at 2560 bytes.", "members": [

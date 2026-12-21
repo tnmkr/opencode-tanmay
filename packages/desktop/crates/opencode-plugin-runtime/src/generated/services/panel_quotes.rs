@@ -25,12 +25,13 @@ use crate::js::{
 
 pub const SERVICE: &str = "PanelQuotes";
 pub const HALVES: &[spec::Half] = &[spec::Half::Window];
-pub const SIGNALS: &[&str] = &["SendRequested"];
+pub const SIGNALS: &[&str] = &["Changed", "SendRequested"];
 pub const KEY_REGISTER: Key = Key::new("Register");
 pub const KEY_REMOVE: Key = Key::new("Remove");
 pub const KEY_SET_BUSY: Key = Key::new("SetBusy");
 pub const KEY_LIST: Key = Key::new("List");
 pub const KEY_REVISION: Key = Key::new("Revision");
+pub const KEY_RESTORE: Key = Key::new("Restore");
 pub const KEY_DRAIN: Key = Key::new("Drain");
 pub const KEY_TAKE_SEND: Key = Key::new("TakeSend");
 
@@ -46,6 +47,8 @@ pub trait Service: 'static {
     fn list(&self, ctx: &mut HostCtx<'_>, target: String) -> JsResult<Encoded<Vec<spec::PanelQuote>>>;
     /// A number that changes when the panel quote draft state changes (cards, comments, or the open editor).
     fn revision(&self, ctx: &mut HostCtx<'_>, target: String) -> JsResult<f64>;
+    /// Replaces the panel's pending quotes with persisted `quotes` (used when the plugin restores a tab's saved draft).
+    fn restore(&self, ctx: &mut HostCtx<'_>, target: String, quotes: Vec<spec::PanelQuote>) -> JsResult<()>;
     /// Returns the quotes waiting in the panel's composer (including an open editor's draft comment) and clears them.
     fn drain(&self, ctx: &mut HostCtx<'_>, target: String) -> JsResult<Encoded<Vec<spec::PanelQuote>>>;
     /// Returns and clears the quote a direct send from the editor requested.
@@ -85,9 +88,15 @@ pub fn register<S: Service>(ctx: &mut HostCtx<'_>, obj: Val, half: spec::Half, s
         Ok(svc_4.revision(ctx, p0)?.encode_val(ctx))
     });
     let svc_5 = Rc::clone(&svc);
+    method(ctx, obj, KEY_RESTORE.as_str(), move |ctx, args| {
+        let p0 = arg_str(ctx, args, 0)?;
+        let p1 = arg_record_vec::<spec::PanelQuote>(ctx, args, 1, "PanelQuote")?;
+        Ok(svc_5.restore(ctx, p0, p1)?.encode_val(ctx))
+    });
+    let svc_6 = Rc::clone(&svc);
     method(ctx, obj, KEY_DRAIN.as_str(), move |ctx, args| {
         let p0 = arg_str(ctx, args, 0)?;
-        Ok(svc_5.drain(ctx, p0)?.into_val(ctx))
+        Ok(svc_6.drain(ctx, p0)?.into_val(ctx))
     });
     method(ctx, obj, KEY_TAKE_SEND.as_str(), move |ctx, args| {
         let p0 = arg_str(ctx, args, 0)?;

@@ -319,7 +319,7 @@ impl ServiceName {
             Self::Windows => &["Open", "Close", "IsOpen", "SetTitle", "SetAlwaysOnTop", "Focus", "List", "Changed"],
             Self::Timeline => &["Turns", "ActiveMessage", "ScrollToMessage", "Changed", "ActiveMessageChanged"],
             Self::Comments => &["List", "Add", "Update", "Remove", "Focused", "SetFocused", "Changed"],
-            Self::PanelQuotes => &["Register", "Remove", "SetBusy", "List", "Revision", "Drain", "TakeSend", "SendRequested"],
+            Self::PanelQuotes => &["Register", "Remove", "SetBusy", "List", "Revision", "Restore", "Drain", "TakeSend", "Changed", "SendRequested"],
             Self::Secrets => &["Available", "GetAsync", "SetAsync", "DeleteAsync"],
         }
     }

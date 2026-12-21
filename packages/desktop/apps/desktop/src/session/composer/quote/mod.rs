@@ -51,6 +51,8 @@ impl Default for PanelQuoteEntry {
 pub(crate) struct PanelQuotes {
     pub entries: HashMap<String, PanelQuoteEntry>,
     fallback: Quotes,
+    /// Last persisted-content stamp per target, for firing `PanelQuotes.Changed` to the plugin.
+    pub versions: HashMap<String, u64>,
 }
 
 impl PanelQuotes {
@@ -88,11 +90,18 @@ pub(crate) fn panel_register(app: &mut App, target: &str, plugin: &str, session:
 }
 
 pub(crate) fn panel_remove(app: &mut App, target: &str) {
-    app.kernel.slots.get_mut(&PANEL_QUOTES).entries.remove(target);
+    let slot = app.kernel.slots.get_mut(&PANEL_QUOTES);
+    slot.entries.remove(target);
+    slot.versions.remove(target);
 }
 
 pub(crate) fn panel_clear_plugin(app: &mut App, plugin: &str) {
-    app.kernel.slots.get_mut(&PANEL_QUOTES).entries.retain(|_, entry| entry.plugin != plugin);
+    let slot = app.kernel.slots.get_mut(&PANEL_QUOTES);
+    let removed: Vec<String> = slot.entries.iter().filter(|(_, e)| e.plugin == plugin).map(|(k, _)| k.clone()).collect();
+    slot.entries.retain(|_, entry| entry.plugin != plugin);
+    for key in removed {
+        slot.versions.remove(&key);
+    }
 }
 
 pub(crate) fn panel_set_busy(app: &mut App, target: &str, busy: bool) {
@@ -138,12 +147,43 @@ pub(crate) fn panel_quotes_list(app: &App, target: &str) -> Vec<PanelQuoteItem> 
     let Some(entry) = app.kernel.slots.get(&PANEL_QUOTES).entries.get(target) else {
         return Vec::new();
     };
-    entry
-        .quotes
-        .items
-        .iter()
-        .filter_map(|item| item.quote().map(|q| PanelQuoteItem { text: q.text.clone(), comment: q.comment.clone().unwrap_or_default() }))
-        .collect()
+    // `quotes()` includes a comment still typed in the open editor, so a persisted draft keeps
+    // what the user typed even before Return saves it.
+    quote_items(entry.quotes.quotes())
+}
+
+/// Content stamp for persistence notifications: pending quote texts and their comments
+/// (including an open editor's draft comment). Unlike [`panel_quotes_version`], this ignores
+/// editor-open/busy flags, so the plugin only writes its store when the cards themselves change.
+pub(crate) fn panel_quotes_content_version(app: &App, target: &str) -> u64 {
+    use std::hash::{DefaultHasher, Hash, Hasher};
+    let Some(entry) = app.kernel.slots.get(&PANEL_QUOTES).entries.get(target) else {
+        return 0;
+    };
+    let mut h = DefaultHasher::new();
+    for comment in entry.quotes.quotes() {
+        if let Some(q) = comment.quote() {
+            q.text.hash(&mut h);
+            q.comment.hash(&mut h);
+        }
+    }
+    h.finish()
+}
+
+pub(crate) fn panel_restore(app: &mut App, target: &str, quotes: Vec<PanelQuoteItem>, tx: &mut Tx) {
+    let slot = app.kernel.slots.get_mut(&PANEL_QUOTES);
+    let Some(entry) = slot.entries.get_mut(target) else { return };
+    let items = quotes
+        .into_iter()
+        .filter(|q| !q.text.trim().is_empty())
+        .map(|q| opencode_kit::model::Quote {
+            text: q.text,
+            comment: (!q.comment.trim().is_empty()).then_some(q.comment),
+            source: None,
+        })
+        .collect();
+    entry.quotes.restore_quotes(items);
+    tx.instant();
 }
 
 /// The pending quotes including a comment still typed in the open editor, for a send.
@@ -193,14 +233,39 @@ pub(crate) fn poll_panels(app: &mut App, now: f64, tx: &mut Tx) -> bool {
     for target in targets {
         let qt = QuoteTarget::Panel(target.clone());
         if app.quote_session_for(&qt).is_none() {
-            // A hidden panel keeps its pending cards, but closes its floating editor and toolbar.
+            // A hidden panel keeps its pending cards, but closes its floating editor and toolbar;
+            // keep a comment typed in that editor with its card before closing.
             let has_editor = app.quotes_for(&qt).comment.key().is_some();
             if has_editor {
+                app.quotes_for_mut(&qt).keep_typed();
                 crate::quote::editor::close_for(app, &qt, false);
                 changed = true;
             }
         }
         changed |= crate::quote::poll_for(app, &qt, now, tx);
+    }
+    // Persist quote-card changes to the owning plugin's store via `PanelQuotes.Changed`.
+    let mut notify: Vec<(String, String)> = Vec::new();
+    for target in panel_targets(app) {
+        let version = panel_quotes_content_version(app, &target);
+        let plugin = app.kernel.slots.get(&PANEL_QUOTES).entries.get(&target).map(|e| e.plugin.clone());
+        let prev = app.kernel.slots.get(&PANEL_QUOTES).versions.get(&target).copied();
+        if prev != Some(version) {
+            app.kernel.slots.get_mut(&PANEL_QUOTES).versions.insert(target.clone(), version);
+            if let Some(plugin) = plugin {
+                notify.push((plugin, target));
+            }
+        }
+    }
+    for (plugin, target) in notify {
+        if let Some(i) = app.plugins.list.iter().position(|p| p.manifest.id == plugin && p.running()) {
+            let _ = crate::plugin_host::fire_named(
+                app,
+                i,
+                "PanelQuotes.Changed",
+                rune_psychoscript::Data::String(target),
+            );
+        }
     }
     changed
 }

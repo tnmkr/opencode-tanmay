@@ -9,3 +9,11 @@ entry = "init.js"
 [[stores]]
 name = "chats"
 scope = "session"
+
+[[stores]]
+name = "drafts"
+scope = "session"
+
+[[stores]]
+name = "quotes"
+scope = "session"

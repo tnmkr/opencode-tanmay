@@ -744,8 +744,10 @@ fn quote_cards(a: &mut NodeArgs) -> Result<El, String> {
     let qt = crate::quote::QuoteTarget::Panel(target);
     cx::with_app(|app| {
         let chips = crate::quote::cards::chips_for(app, &qt, &pal);
-        // Like the main composer's attachment strip, pending quote cards sit side by side.
-        row().key("quote-cards").w_full().gap(8.0).items_start().children(chips)
+        // Like the main composer's attachment strip, pending quote cards sit side by side and
+        // scroll horizontally instead of overflowing the composer.
+        let strip = row().key("quote-cards").gap(8.0).items_start().pt(4.0).pb(2.0).children(chips);
+        el().key("quote-cards-scroll").w_full().scroll_x().child(strip)
     })
     .ok_or_else(|| "ui.quoteCards draws only in a render".to_owned())
 }

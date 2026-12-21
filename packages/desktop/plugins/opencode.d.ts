@@ -11163,10 +11163,14 @@ interface PanelQuotesService {
     List(target: string): PanelQuote[];
     /** A number that changes when the panel quote draft state changes (cards, comments, or the open editor). */
     Revision(target: string): number;
+    /** Replaces the panel's pending quotes with persisted `quotes` (used when the plugin restores a tab's saved draft). */
+    Restore(target: string, quotes: PanelQuote[]): void;
     /** Returns the quotes waiting in the panel's composer (including an open editor's draft comment) and clears them. */
     Drain(target: string): PanelQuote[];
     /** Returns and clears the quote a direct send from the editor requested. */
     TakeSend(target: string): PanelQuote[];
+    /** Fires with `target` when its pending quote cards or comments change, so the plugin can persist them. */
+    readonly Changed: Signal<[string]>;
     /** Fires with `target` when Ctrl+Return in the quote editor sends that quote as the panel's next turn. */
     readonly SendRequested: Signal<[string]>;
 }

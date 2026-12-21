@@ -56,6 +56,15 @@ impl binding::Service for PanelQuotesHost {
         })
     }
 
+    fn restore(&self, _ctx: &mut HostCtx<'_>, target: String, quotes: Vec<spec::PanelQuote>) -> JsResult<()> {
+        let items = quotes
+            .into_iter()
+            .map(|q| crate::quote::PanelQuoteItem { text: q.text, comment: q.comment })
+            .collect();
+        cx::ask(&self.plugin, Request::PanelQuoteRestore { target, quotes: items });
+        Ok(())
+    }
+
     fn drain(&self, _ctx: &mut HostCtx<'_>, target: String) -> JsResult<Encoded<Vec<spec::PanelQuote>>> {
         cx::read(Dep::PanelQuotes(target.clone()));
         let items = with_app("PanelQuotes.Drain", |app| {
