@@ -744,11 +744,8 @@ fn quote_cards(a: &mut NodeArgs) -> Result<El, String> {
     let qt = crate::quote::QuoteTarget::Panel(target);
     cx::with_app(|app| {
         let chips = crate::quote::cards::chips_for(app, &qt, &pal);
-        let mut cards = col().key("quote-cards").w_full().gap(6.0);
-        for chip in chips {
-            cards = cards.child(chip);
-        }
-        cards
+        // Like the main composer's attachment strip, pending quote cards sit side by side.
+        row().key("quote-cards").w_full().gap(8.0).items_start().children(chips)
     })
     .ok_or_else(|| "ui.quoteCards draws only in a render".to_owned())
 }
