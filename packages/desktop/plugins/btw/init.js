@@ -23,6 +23,7 @@ module.exports = plugin.defineWindow((ctx) => {
     const System = ctx.GetService("System");
     const Toast = ctx.GetService("Toast");
     const Store = ctx.GetService("Store");
+    const Popover = ctx.GetService("Popover");
     const chats = Store.SessionValue("chats", { chats: [] });
     const state = machine.new();
     // Window-half redraw signal: bumps only this plugin half's epoch without invalidating unrelated plugins.
@@ -72,20 +73,32 @@ module.exports = plugin.defineWindow((ctx) => {
         return pendingQuotes[draftKey(session, id)] || [];
     }
 
+    function quoteCommentOpen() {
+        return Popover.IsOpen("quote-comment");
+    }
+
     function quoteEditing(session, id, quoteId) {
-        return editingQuote != null && editingQuote.key === draftKey(session, id) && editingQuote.quoteId === quoteId;
+        return (
+            editingQuote != null &&
+            editingQuote.key === draftKey(session, id) &&
+            editingQuote.quoteId === quoteId &&
+            quoteCommentOpen()
+        );
     }
 
     function editingQuoteFor(session, id) {
-        return editingQuote != null && editingQuote.key === draftKey(session, id) ? editingQuote.quoteId : null;
+        return editingQuote != null && editingQuote.key === draftKey(session, id) && quoteCommentOpen()
+            ? editingQuote.quoteId
+            : null;
     }
 
     function closeQuoteComment() {
-        if (editingQuote == null) {
+        if (editingQuote == null && !quoteCommentOpen()) {
             return;
         }
         editingQuote = null;
         commentEditor.Blur();
+        Popover.Close();
         refresh();
     }
 
@@ -101,6 +114,14 @@ module.exports = plugin.defineWindow((ctx) => {
         editingQuote = { key: draftKey(session, id), quoteId };
         commentEditor.SetText(quote.comment || "");
         refresh();
+        Popover.Open({
+            id: "quote-comment",
+            anchorKey: "btw-composer",
+            side: "top",
+            align: "start",
+            gap: 8,
+            data: { session, id, quoteId },
+        });
         commentEditor.Focus();
     }
 
@@ -132,10 +153,11 @@ module.exports = plugin.defineWindow((ctx) => {
         }
         const key = draftKey(session, id);
         quoteSeq += 1;
-        pendingQuotes[key] = (pendingQuotes[key] || []).concat([{ id: quoteSeq, text: quote, comment: "" }]);
+        const quoteId = quoteSeq;
+        pendingQuotes[key] = (pendingQuotes[key] || []).concat([{ id: quoteId, text: quote, comment: "" }]);
         activate(session, id);
-        editor.Focus();
         refresh();
+        toggleQuoteComment(session, id, quoteId);
     }
 
     function removeQuote(session, id, quoteId) {
@@ -154,6 +176,7 @@ module.exports = plugin.defineWindow((ctx) => {
             editingQuote = null;
             commentEditor.SetText("");
             commentEditor.Blur();
+            Popover.Close();
         }
         refresh();
     }
@@ -320,6 +343,7 @@ module.exports = plugin.defineWindow((ctx) => {
                 editingQuote = null;
                 commentEditor.SetText("");
                 commentEditor.Blur();
+                Popover.Close();
             }
             if (activeDraft === key) {
                 activeDraft = null;
@@ -331,6 +355,7 @@ module.exports = plugin.defineWindow((ctx) => {
         removeQuote,
         quoteEditing,
         editingQuoteFor,
+        quoteCommentOpen,
         toggleQuoteComment,
         closeQuoteComment,
         followUp: (session, id, text) => {
@@ -365,6 +390,7 @@ module.exports = plugin.defineWindow((ctx) => {
                 editingQuote = null;
                 commentEditor.SetText("");
                 commentEditor.Blur();
+                Popover.Close();
             }
             delete pendingQuotes[key];
             refresh();
@@ -392,6 +418,13 @@ module.exports = plugin.defineWindow((ctx) => {
             });
         },
     };
+
+    ctx.AddPopover({
+        id: "quote-comment",
+        title: I18n.T("followUp.quoteCommentTitle"),
+        width: 360,
+        render: (view, props) => getPanel().quoteComment(env, view, props),
+    });
 
     ctx.AddCommand({
         id: "ask",

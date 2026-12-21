@@ -5,8 +5,10 @@
 //! Quote button the timeline uses; pressing it runs the plugin handler with `event.text` holding
 //! the selection. This is separate from the main composer's quote state and toolbar.
 
-use rune::{Cx, El, SelectionChange, Tx};
+use rune::{Anim, Cx, El, SelectionChange, Spring, TextStyle, Transition, Tx, icon, row, text};
 use rune_psychoscript::{Data, Press};
+use session_view::composer::composer_fill;
+use session_view::palette::Elevate as _;
 
 use crate::App;
 use crate::palette::Pal;
@@ -73,6 +75,40 @@ fn activate(app: &mut App, tx: &mut Tx) {
 }
 
 const GAP: f32 = 8.0;
+const BUTTON: TextStyle = TextStyle::new(13.0, 530.0).lh(20.0).tracking(-0.04);
+
+fn button_shell(p: &Pal) -> El {
+    row()
+        .key("plugin-quote-add")
+        .role("button")
+        .label_static(opencode_i18n::t!("session.quote.add"))
+        .help(opencode_i18n::t!("session.quote.add"))
+        .h(24.0)
+        .px(9.0)
+        .gap(6.0)
+        .center_y()
+        .radius(4.0)
+        .child(icon(&crate::quote::OUTLINE_QUOTE, 16.0).color(p.text))
+        .child(text(opencode_i18n::t!("session.quote.add")).font(BUTTON).color(p.text))
+}
+
+fn toolbar_shell(p: &Pal, button: El) -> El {
+    row()
+        .key("plugin-quote-toolbar")
+        .role("toolbar")
+        .label_static(opencode_i18n::t!("session.quote.actions"))
+        .padding(2.0)
+        .gap(2.0)
+        .center_y()
+        .radius(8.0)
+        .fill(composer_fill(p))
+        .elevate(p.raised)
+        .transition(Transition::none())
+        .motion(Spring::NONE)
+        .opacity_motion(Anim::INSTANT)
+        .keeps_text_selection()
+        .child(button)
+}
 
 /// The `FLOATING_CHROME` overlay: the floating Quote button over the plugin Markdown selection.
 pub fn overlay(s: &App, p: &Pal, cx: &mut Cx<App>) -> Vec<El> {
@@ -92,7 +128,7 @@ pub fn overlay(s: &App, p: &Pal, cx: &mut Cx<App>) -> Vec<El> {
     let bottom = rects.iter().map(|r| r[1] + r[3]).fold(last[1] + last[3], f32::max);
     let left = rects.iter().map(|r| r[0]).fold(first[0], f32::min);
     let right = rects.iter().map(|r| r[0] + r[2]).fold(first[0] + first[2], f32::max);
-    let size = cx.layout_size("quote-toolbar").map(|[w, h]| (w, h));
+    let size = cx.layout_size("plugin-quote-toolbar").map(|[w, h]| (w, h));
     let opacity = if size.is_some() { 1.0 } else { 0.0 };
     let (w, h) = size.unwrap_or((88.0, 28.0));
     let (vx, vy, vw, vh) = (view[0], view[1], view[2], view[3]);
@@ -106,8 +142,12 @@ pub fn overlay(s: &App, p: &Pal, cx: &mut Cx<App>) -> Vec<El> {
         (vy + vh - h - GAP).max(vy + GAP)
     };
     let x = ((left + right - w) / 2.0).max(vx + GAP).min((vx + GAP).max(vx + vw - w - GAP));
+    let button = button_shell(p)
+        .hover(p.hover)
+        .press(p.pressed)
+        .on_press(move |app: &mut App, tx: &mut Tx| activate(app, tx));
     vec![
-        crate::quote::bar_with::<App>(p, false, move |app, tx| activate(app, tx))
+        toolbar_shell(p, button)
             .absolute(x, y)
             .unmirrored()
             .paint_contained_self()

@@ -432,25 +432,54 @@ function quoteCard(env, session, id, quote) {
             }),
         ]),
     ];
-    if (editing) {
-        rows.push(
-            ui.field({
-                key: `btw-quote-comment-field-${quote.id}`,
-                editor: env.commentEditor,
-                multiline: true,
-                grow: 1,
-                shrink: true,
-                minW: 0,
-                minH: 32,
-                maxH: 120,
-                placeholder: I18n.T("followUp.quoteCommentPlaceholder"),
-                label: I18n.T("followUp.quoteCommentPlaceholder"),
-                onSubmit: () => env.closeQuoteComment(),
-            })
-        );
-    }
     return ui.col({ ...QUOTE_CARD, key: `btw-quote-${quote.id}` }, rows);
 }
+
+// The floating comment popover for one pending sidechat quote.
+panel.quoteComment = function (env, view, props) {
+    const data = props && props.data && typeof props.data === "object" ? props.data : {};
+    const session = String(data.session ?? "");
+    const id = String(data.id ?? "");
+    const quoteId = data.quoteId;
+    const quote = env.quotesFor(session, id).find((q) => q.id === quoteId);
+    if (quote == null) {
+        return null;
+    }
+    const I18n = env.I18n;
+    env.commentEditor.Version();
+    const preview = quote.text.length > 280 ? `${quote.text.slice(0, 280).trimEnd()}…` : quote.text;
+    return ui.col({ key: "btw-quote-comment-popover", w: "full", gap: 8, pad: 4 }, [
+        ui.text(
+            preview
+                .split("\n")
+                .map((line) => (line === "" ? ">" : `> ${line}`))
+                .join("\n"),
+            QUOTE_TEXT
+        ),
+        ui.field({
+            key: "btw-quote-comment-popover-field",
+            editor: env.commentEditor,
+            multiline: true,
+            grow: 1,
+            shrink: true,
+            minW: 0,
+            minH: 36,
+            maxH: 140,
+            placeholder: I18n.T("followUp.quoteCommentPlaceholder"),
+            label: I18n.T("followUp.quoteCommentPlaceholder"),
+            onSubmit: () => env.closeQuoteComment(),
+        }),
+        ui.row({ key: "btw-quote-comment-popover-actions", w: "full", gap: 8, justify: "end", align: "center" }, [
+            ui.button({
+                key: "btw-quote-comment-done",
+                text: I18n.T("followUp.quoteCommentDone"),
+                variant: "outline",
+                size: "small",
+                onPress: () => env.closeQuoteComment(),
+            }),
+        ]),
+    ]);
+};
 
 // The follow-up composer under the conversation. `Mod+Enter` or Send submits; the field is
 // disabled while the latest turn is running.
@@ -461,9 +490,10 @@ function composer(env, view, session, id, running) {
     const editingQuote = env.editingQuoteFor(session, id);
     const empty = env.editor.Text().trim() === "" && quotes.length === 0;
     const quoteVersion = quotes.map((quote) => `${quote.id}:${quote.text}:${quote.comment || ""}`).join("\u0000");
+    const commentOpen = env.quoteCommentOpen();
     return view.Memo(
         `btw-composer-${id}`,
-        `${running}:${empty}:${quoteVersion}:${editingQuote ?? ""}:${env.editor.Version()}:${env.commentEditor.Version()}:${look}`,
+        `${running}:${empty}:${quoteVersion}:${editingQuote ?? ""}:${commentOpen}:${env.editor.Version()}:${env.commentEditor.Version()}:${look}`,
         () => {
             const rows = quotes.map((quote) => quoteCard(env, session, id, quote));
             rows.push(

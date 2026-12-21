@@ -21,5 +21,7 @@
   "followUp.removeQuote": "Remove quote",
   "followUp.addQuoteComment": "Add comment",
   "followUp.editQuoteComment": "Edit comment",
-  "followUp.quoteCommentPlaceholder": "Add a comment…"
+  "followUp.quoteCommentPlaceholder": "Add a comment…",
+  "followUp.quoteCommentTitle": "Quote comment",
+  "followUp.quoteCommentDone": "Done"
 }
