@@ -51,6 +51,8 @@ declare namespace ui {
     type SplitPaneProps = UiSplitPaneProps;
     type CodeProps = UiCodeProps;
     type MarkdownProps = UiMarkdownProps;
+    type QuoteCardsProps = UiQuoteCardsProps;
+    type SentQuoteCardsProps = UiSentQuoteCardsProps;
     type VirtualListProps = UiVirtualListProps;
     type TerminalSurfaceProps = UiTerminalSurfaceProps;
     type TerminalTabLabelProps = UiTerminalTabLabelProps;

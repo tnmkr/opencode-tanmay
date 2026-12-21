@@ -239,6 +239,37 @@ impl opencode_kernel::Feature<App> for PluginHostFeature {
                 })
                 .above("overlay.quote_toolbar"),
         );
+        builder.register_overlay(
+            opencode_kernel::OverlayRegistration::<App>::new("plugin.panel_quote_editor")
+                .with_render(crate::overlays::layer::FLOATING_CHROME, |s, cx| {
+                    let p = &crate::palette::pal(s.dark(cx));
+                    ui::panel_quotes::editor_overlay(s, p, cx)
+                })
+                .above("overlay.quote_editor"),
+        );
+        builder.register_overlay(
+            opencode_kernel::OverlayRegistration::<App>::new("plugin.panel_quote_toolbar")
+                .with_render(crate::overlays::layer::FLOATING_CHROME, |s, cx| {
+                    let p = &crate::palette::pal(s.dark(cx));
+                    ui::panel_quotes::toolbar_overlay(s, p, cx)
+                })
+                .above("plugin.panel_quote_editor"),
+        );
+        builder.schedule(crate::tick::stage::INGEST_SESSION_PRE, "plugin.panel_quote.poll", |s, now, tx| {
+            crate::quote::poll_panels(s, now, tx)
+        });
+        builder.register_escape_layer(
+            opencode_kernel::EscapeLayer::<App>::new(
+                "escape.plugin_panel_quote",
+                crate::overlays::escape_band::CHROME,
+                |s| ui::panel_quotes::offered(s),
+                |s, _, tx| {
+                    tx.instant();
+                    ui::panel_quotes::dismiss(s, tx);
+                },
+            )
+            .after("escape.plugin_quote"),
+        );
         builder.register_escape_layer(
             opencode_kernel::EscapeLayer::<App>::new(
                 "escape.plugin_quote",

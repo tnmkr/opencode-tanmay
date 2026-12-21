@@ -509,6 +509,21 @@ pub(super) fn apply(app: &mut App, plugin: &std::rc::Rc<str>, request: Request, 
         Request::CommentUpdate { server, sid, id, comment } => services::comments::apply_update(app, server, sid, id, comment, tx),
         Request::CommentRemove { server, sid, id } => services::comments::apply_remove(app, server, sid, id, tx),
         Request::CommentSetFocused { server, sid, id } => services::comments::apply_set_focused(app, server, sid, id, tx),
+        Request::PanelQuoteRegister { target, session, panel, instance } => {
+            let tab_key = crate::plugin_host::ui::panels::tab_key(plugin, &panel, instance.as_deref());
+            crate::quote::panel_register(app, &target, plugin, &session, &tab_key);
+            tx.instant();
+        }
+        Request::PanelQuoteRemove { target } => {
+            crate::quote::panel_remove(app, &target);
+            tx.instant();
+        }
+        Request::PanelQuoteBusy { target, busy } => {
+            crate::quote::panel_set_busy(app, &target, busy);
+            tx.instant();
+        }
+        Request::PanelQuoteDrain { target } => crate::quote::panel_drain(app, &target, tx),
+        Request::PanelQuoteTakeSend { target } => crate::quote::panel_take_send(app, &target, tx),
         Request::CustomDiffFlush => crate::plugin_host::native::custom_diff::flush_pending(app),
         Request::CustomDiffFocus { id, path } => {
             tx.instant();

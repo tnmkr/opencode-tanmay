@@ -1,6 +1,6 @@
 //! Where the editor stands: over its quote's text, else by its card, inside the timeline's band.
 
-use super::super::QuoteHost;
+use super::super::{QuoteHost, QuoteTarget};
 use super::super::comment::{Anchor, Bounds};
 use super::super::place::{self, Place, Placing};
 
@@ -30,8 +30,8 @@ pub(super) struct EditorLayout {
     pub(super) preview_lines: usize,
 }
 
-pub(super) fn resolve_editor_layout(host: &dyn QuoteHost, m: &ViewMeasure) -> EditorLayout {
-    let q = host.quotes();
+pub(super) fn resolve_editor_layout(host: &dyn QuoteHost, target: &QuoteTarget, m: &ViewMeasure) -> EditorLayout {
+    let q = host.quotes_for(target);
     let [ox, oy] = m.origin;
     let shell = |r: [f32; 4]| [r[0] - ox, r[1] - oy, r[2], r[3]];
     let width = WIDTH.min(m.vw - GAP * 2.0);
@@ -69,10 +69,11 @@ pub(super) fn resolve_editor_layout(host: &dyn QuoteHost, m: &ViewMeasure) -> Ed
     let mut next = was;
     let event = place::Event::Placed { place, at: [left - band[0], top - band[1]], glide: !m.reduced_motion };
     for effect in place::step(&mut next, event) {
-        place::AT.with(|at| match effect {
+        let at = place::at(target);
+        match effect {
             place::Effect::Glide(to) => at.set(to),
             place::Effect::Land(to) => at.snap(to),
-        });
+        };
     }
     q.placing.set(next);
     let preview_lines = if q.comment.anchor().is_some() { 2 } else { 4 };

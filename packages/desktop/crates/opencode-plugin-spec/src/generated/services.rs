@@ -699,6 +699,23 @@ pub static COMMENTS_SERVICE: ServiceSpec = ServiceSpec {
     signals: &[SignalSpec { name: "Changed", halves: &[] }],
 };
 
+/// Static contract descriptor for the `PanelQuotes` service.
+pub static PANEL_QUOTES_SERVICE: ServiceSpec = ServiceSpec {
+    name: "PanelQuotes",
+    halves: &[Half::Window],
+    fields: &[],
+    methods: &[
+        MethodSpec { name: "Register", yields: false, halves: &[], params: &[ParamSpec { name: "target", ty: "string", optional: false }, ParamSpec { name: "session", ty: "string", optional: false }, ParamSpec { name: "panel", ty: "string", optional: false }, ParamSpec { name: "instance", ty: "string", optional: true }], ret: "()" },
+        MethodSpec { name: "Remove", yields: false, halves: &[], params: &[ParamSpec { name: "target", ty: "string", optional: false }], ret: "()" },
+        MethodSpec { name: "SetBusy", yields: false, halves: &[], params: &[ParamSpec { name: "target", ty: "string", optional: false }, ParamSpec { name: "busy", ty: "boolean", optional: false }], ret: "()" },
+        MethodSpec { name: "List", yields: false, halves: &[], params: &[ParamSpec { name: "target", ty: "string", optional: false }], ret: "{ PanelQuote }" },
+        MethodSpec { name: "Revision", yields: false, halves: &[], params: &[ParamSpec { name: "target", ty: "string", optional: false }], ret: "number" },
+        MethodSpec { name: "Drain", yields: false, halves: &[], params: &[ParamSpec { name: "target", ty: "string", optional: false }], ret: "{ PanelQuote }" },
+        MethodSpec { name: "TakeSend", yields: false, halves: &[], params: &[ParamSpec { name: "target", ty: "string", optional: false }], ret: "{ PanelQuote }" },
+    ],
+    signals: &[SignalSpec { name: "SendRequested", halves: &[] }],
+};
+
 /// Static contract descriptor for the `Secrets` service.
 pub static SECRETS_SERVICE: ServiceSpec = ServiceSpec {
     name: "Secrets",
@@ -759,6 +776,7 @@ impl ServiceName {
             Self::Windows => &WINDOWS_SERVICE,
             Self::Timeline => &TIMELINE_SERVICE,
             Self::Comments => &COMMENTS_SERVICE,
+            Self::PanelQuotes => &PANEL_QUOTES_SERVICE,
             Self::Secrets => &SECRETS_SERVICE,
         }
     }
@@ -848,6 +866,10 @@ impl ServiceName {
                 Half::Window => &["Changed"],
                 Half::App => &[],
             },
+            Self::PanelQuotes => match half {
+                Half::Window => &["SendRequested"],
+                Half::App => &[],
+            },
             Self::Secrets => &[],
         }
     }
@@ -897,6 +919,7 @@ impl ServiceName {
             Self::Windows => &[],
             Self::Timeline => &[],
             Self::Comments => &[],
+            Self::PanelQuotes => &[],
             Self::Secrets => &[],
         }
     }

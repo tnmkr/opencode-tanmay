@@ -223,8 +223,10 @@ pub fn app(s: &App, cx: &mut Cx<App>) -> El {
             .keycaps(opencode_ui::keycap::fill(p, opencode_ui::keycap::Tone::Row), p.muted, tip_key_font, true)
             .keycap_shape(15.0, 4.0, 3.5, 2.5, 6.0),
     );
-    // A quote's source stays lit in the timeline while its comment is written.
+    // A quote's source stays lit in the timeline while its comment is written; a `/btw`
+    // sidechat's selected answer text is lit the same way.
     cx.mark_texts(crate::quote::marks(s));
+    cx.mark_texts(crate::quote::panel_marks(s));
     crate::icons::prepare(s, cx);
     crate::diagram::prepare(s);
     crate::files::split::prepare_link_tip(s);

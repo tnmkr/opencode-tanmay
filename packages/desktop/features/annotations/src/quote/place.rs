@@ -99,6 +99,16 @@ pub const fn spring(_knobs: &rune_knobs::Knobs) -> Spring {
 }
 
 thread_local! {
-    /// Where the open editor is drawn: one is open at a time.
-    pub static AT: Live<[f32; 2]> = Live::new([0.0, 0.0]);
+    /// Where each open quote editor is drawn, keyed by target (`Composer` and each panel), so
+    /// the main composer editor and a sidechat editor can be open at once.
+    static AT: std::cell::RefCell<std::collections::HashMap<String, Live<[f32; 2]>>> =
+        std::cell::RefCell::new(std::collections::HashMap::new());
+}
+
+pub fn at(target: &super::QuoteTarget) -> Live<[f32; 2]> {
+    let key = match target {
+        super::QuoteTarget::Composer => String::new(),
+        super::QuoteTarget::Panel(key) => key.clone(),
+    };
+    AT.with(|map| map.borrow_mut().entry(key).or_insert_with(|| Live::new([0.0, 0.0])).clone())
 }

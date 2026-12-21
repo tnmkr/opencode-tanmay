@@ -1,4 +1,4 @@
-# OpenCode plugin API reference (contract 1.22)
+# OpenCode plugin API reference (contract 1.23)
 
 > Generated from crates/opencode-plugin-spec/contract.json by `cargo run -p opencode-plugin-spec -- --write`. Do not edit. For a walkthrough, read [Writing a plugin](writing-a-plugin.md).
 
@@ -6,7 +6,7 @@ Contents: [Versioning](#versioning) · [Modules and globals](#modules-and-global
 
 ## Versioning
 
-Contract versions are `MAJOR.MINOR`. This is contract `1.22`.
+Contract versions are `MAJOR.MINOR`. This is contract `1.23`.
 
 - A plugin names the contract it targets in plugin.toml: `contract = "1.0"`.
 - Minor versions (1.1, 1.2, …) only add: new optional properties on `ui.*` nodes and specs, new semantic tokens (each with a 1.0 fallback token), new services, methods, signals, contribution kinds and enum values. A plugin that targets 1.0 runs unchanged on every 1.x host.
@@ -70,7 +70,7 @@ What a plugin half's setup function receives.
 | `CreateEditor` | `(initial?: string) => Editor` | A host-owned text field's content. The n-th editor a setup creates is the same field after a hot reload. |
 | `BindHotState` | `(save: () => any, load: (state: any) => void) => void` | Carries plain data across a hot reload: the host calls `save` on the old code and `load` on the new. |
 | `services` | `WindowServices` | Lazy host services map for destructuring (`const { Server, I18n } = ctx.services`). |
-| `GetService` | `(name) => <Name>Service` | One of: [`Sessions`](#sessions), [`Models`](#models), [`Server`](#server), [`Servers`](#servers), [`Http`](#http), [`Process`](#process), [`Store`](#store), [`Contracts`](#contracts), [`Console`](#console), [`Toast`](#toast), [`Popover`](#popover), [`Dialog`](#dialog), [`Tabs`](#tabs), [`Menu`](#menu), [`Layout`](#layout), [`Links`](#links), [`Commands`](#commands), [`Theme`](#theme), [`App`](#app), [`System`](#system), [`Notifications`](#notifications), [`Workspace`](#workspace), [`Diff`](#diff), [`Terminal`](#terminal), [`Browser`](#browser), [`Composer`](#composer), [`Office`](#office), [`Updater`](#updater), [`Diagnostics`](#diagnostics), [`Power`](#power), [`Qr`](#qr), [`Images`](#images), [`Video`](#video), [`Audio`](#audio), [`I18n`](#i18n), [`WebSocket`](#websocket), [`Plugins`](#plugins), [`Embeds`](#embeds), [`Windows`](#windows), [`Timeline`](#timeline), [`Comments`](#comments), [`Secrets`](#secrets). |
+| `GetService` | `(name) => <Name>Service` | One of: [`Sessions`](#sessions), [`Models`](#models), [`Server`](#server), [`Servers`](#servers), [`Http`](#http), [`Process`](#process), [`Store`](#store), [`Contracts`](#contracts), [`Console`](#console), [`Toast`](#toast), [`Popover`](#popover), [`Dialog`](#dialog), [`Tabs`](#tabs), [`Menu`](#menu), [`Layout`](#layout), [`Links`](#links), [`Commands`](#commands), [`Theme`](#theme), [`App`](#app), [`System`](#system), [`Notifications`](#notifications), [`Workspace`](#workspace), [`Diff`](#diff), [`Terminal`](#terminal), [`Browser`](#browser), [`Composer`](#composer), [`Office`](#office), [`Updater`](#updater), [`Diagnostics`](#diagnostics), [`Power`](#power), [`Qr`](#qr), [`Images`](#images), [`Video`](#video), [`Audio`](#audio), [`I18n`](#i18n), [`WebSocket`](#websocket), [`Plugins`](#plugins), [`Embeds`](#embeds), [`Windows`](#windows), [`Timeline`](#timeline), [`Comments`](#comments), [`PanelQuotes`](#panelquotes), [`Secrets`](#secrets). |
 | `AddCommand` | `(spec: CommandSpec) => Contribution` | Adds a command to the palette, its keybind and its slash command. |
 | `AddPanel` | `(spec: PanelSpec) => Contribution` | Adds a panel: tabs in the session's side region. |
 | `AddSetting` | `(spec: SettingSpec) => Contribution` | Adds a row to Settings › Plugins. |
@@ -743,6 +743,21 @@ Inline draft line comments unified with the host's code and diff comment store. 
 | `.SetFocused` | `(id?: string) => void` | Focuses and reveals draft comment `id` (or clears focus when `null \| undefined`). |
 | `.Changed` | `Signal<[]>` | Fires when the active session's draft comments or focused comment changes. |
 
+### PanelQuotes
+
+Host-rendered quote toolbar, comment editor and cards for a plugin panel's own draft (for example a `/btw` sidechat). Halves: window. Since 1.23.
+
+| Member | Type | Description |
+|---|---|---|
+| `.Register` | `(target: string, session: string, panel: string, instance?: string) => void` | Registers panel quote target `target` for the calling plugin's panel `panel` (instance `instance`) in session `session`. |
+| `.Remove` | `(target: string) => void` | Removes panel quote target `target` and its pending quotes. |
+| `.SetBusy` | `(target: string, busy: boolean) => void` | Marks the panel's chat as running so direct-send from the quote editor waits. |
+| `.List` | `(target: string) => PanelQuote[]` | Lists the quotes waiting in the panel's composer. |
+| `.Revision` | `(target: string) => number` | A number that changes when the panel quote draft state changes (cards, comments, or the open editor). |
+| `.Drain` | `(target: string) => PanelQuote[]` | Returns the quotes waiting in the panel's composer (including an open editor's draft comment) and clears them. |
+| `.TakeSend` | `(target: string) => PanelQuote[]` | Returns and clears the quote a direct send from the editor requested. |
+| `.SendRequested` | `Signal<[string]>` | Fires with `target` when Ctrl+Return in the quote editor sends that quote as the panel's next turn. |
+
 ### Secrets
 
 OS-backed encrypted secret storage (macOS Keychain, Windows Credential Manager, Linux Secret Service), namespaced per plugin (`opencode.plugin.<id>`) at the API boundary. Fail-closed: never falls back to plaintext files. Keys must match `[A-Za-z0-9._-]` (1..128 bytes, no leading `-`), and values are capped uniformly at 2560 bytes. Halves: window, app. Since 1.15.
@@ -800,6 +815,8 @@ OS-backed encrypted secret storage (macOS Keychain, Windows Credential Manager, 
 | `ui.splitPane(props: UiSplitPaneProps, children: UiNode[]) => UiNode` | layout | [`UiSplitPaneProps`](#uisplitpaneprops) | Two panes separated by a pointer- and keyboard-resizable divider. Since 1.15. |
 | `ui.code(props: UiCodeProps) => UiNode` | native | [`UiCodeProps`](#uicodeprops) | An inline syntax-highlighted code snippet without requiring a workspace file. Since 1.15. |
 | `ui.markdown(props: UiMarkdownProps) => UiNode` | native | [`UiMarkdownProps`](#uimarkdownprops) | Markdown, as the timeline draws a reply. |
+| `ui.quoteCards(props: UiQuoteCardsProps) => UiNode` | content | [`UiQuoteCardsProps`](#uiquotecardsprops) | The host-rendered quote cards waiting in a plugin panel's composer. Since 1.23. |
+| `ui.sentQuoteCards(props: UiSentQuoteCardsProps) => UiNode` | content | [`UiSentQuoteCardsProps`](#uisentquotecardsprops) | The host-rendered quote cards a sent plugin panel message carried. Since 1.23. |
 | `ui.virtualList(props: UiVirtualListProps) => UiNode` | native | [`UiVirtualListProps`](#uivirtuallistprops) | A long list that builds only its visible rows. |
 | `ui.terminalSurface(props: UiTerminalSurfaceProps) => UiNode` | native | [`UiTerminalSurfaceProps`](#uiterminalsurfaceprops) | A terminal. |
 | `ui.terminalTabLabel(props: UiTerminalTabLabelProps) => UiNode` | native | [`UiTerminalTabLabelProps`](#uiterminaltablabelprops) | A terminal tab's label: its prompt glyph and title, at most 160 wide. |
@@ -2754,6 +2771,37 @@ Also takes every field of [`UiLayoutProps`](#uilayoutprops).
 | `selectable` | `boolean \| undefined` | The user can select and copy it. Defaults to true. |
 | `streaming` | `boolean \| undefined` | The source is still growing: the host keeps the last block open. |
 | `onQuote` | `UiHandler \| undefined` | Runs with `event.text` holding the selected text when the user presses the floating Quote button over a selection in this Markdown. Since 1.22. |
+| `quoteTarget` | `string \| undefined` | A panel quote target registered with `PanelQuotes.Register`: selections in this Markdown feed the host quote toolbar, editor and cards for that target. Since 1.23. |
+| `quoteScrollKey` | `string \| undefined` | The key of the scrolling panel container holding this Markdown, so the host quote editor follows its text while scrolling. Since 1.23. |
+
+### UiQuoteCardsProps
+
+`ui.quoteCards` props: the host-rendered quote cards waiting in a plugin panel's composer.
+
+Also takes every field of [`UiLayoutProps`](#uilayoutprops).
+
+| Field | Type | Description |
+|---|---|---|
+| `quoteTarget` | `string` | The panel quote target registered with `PanelQuotes.Register`. Since 1.23. |
+
+### UiSentQuoteCardsProps
+
+`ui.sentQuoteCards` props: the host-rendered quote cards a sent plugin panel message carried.
+
+Also takes every field of [`UiLayoutProps`](#uilayoutprops).
+
+| Field | Type | Description |
+|---|---|---|
+| `quotes` | `PanelQuote[]` | The quotes the sent turn carried. Since 1.23. |
+
+### PanelQuote
+
+One pending or sent quote card in a plugin panel (for example a `/btw` sidechat).
+
+| Field | Type | Description |
+|---|---|---|
+| `text` | `string` | The quoted text. Since 1.23. |
+| `comment` | `string` | The comment saved with the quote, or an empty string. Since 1.23. |
 
 ### UiVirtualListProps
 

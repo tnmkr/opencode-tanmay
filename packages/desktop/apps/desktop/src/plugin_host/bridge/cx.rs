@@ -164,6 +164,16 @@ pub enum Request {
     CommentRemove { server: opencode_kit::servers::ServerKey, sid: String, id: String },
     /// Focuses or clears focus on a draft line comment (`Comments:SetFocused`).
     CommentSetFocused { server: opencode_kit::servers::ServerKey, sid: String, id: Option<String> },
+    /// Registers a plugin panel's quote target (`PanelQuotes:Register`).
+    PanelQuoteRegister { target: String, session: String, panel: String, instance: Option<String> },
+    /// Removes a plugin panel's quote target (`PanelQuotes:Remove`).
+    PanelQuoteRemove { target: String },
+    /// Marks a plugin panel's chat running or idle (`PanelQuotes:SetBusy`).
+    PanelQuoteBusy { target: String, busy: bool },
+    /// Clears the drained quotes of a plugin panel (`PanelQuotes:Drain`).
+    PanelQuoteDrain { target: String },
+    /// Clears the quote a direct send from the editor requested (`PanelQuotes:TakeSend`).
+    PanelQuoteTakeSend { target: String },
     /// Flushes newly constructed in-memory custom diff documents into `CUSTOM_DIFFS`.
     CustomDiffFlush,
     /// Focuses a file path inside a custom diff document (`DiffDocument:Focus`).
@@ -335,6 +345,8 @@ pub enum Dep {
     ComposerFocus,
     /// Draft line comments and focused comment on session `String` (`Comments:List` / `Focused`).
     Comments(String),
+    /// Pending quote cards and editor state of panel quote target `String` (`PanelQuotes`).
+    PanelQuotes(String),
     /// In-memory custom diff document `u64` (`Diff:FromFiles` / `Diff:FromPatch`).
     CustomDiff(u64),
 }

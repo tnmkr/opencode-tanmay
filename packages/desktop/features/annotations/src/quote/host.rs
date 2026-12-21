@@ -6,6 +6,26 @@ use rune_knobs::Knobs;
 
 use super::{FollowUp, Quotes, SendResult};
 
+/// Which composer/panel owns a set of pending quote cards and a quote editor.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Default)]
+pub enum QuoteTarget {
+    /// The main session composer.
+    #[default]
+    Composer,
+    /// A plugin panel's own draft, keyed by the plugin (for example `"btw:<session>:<tab>"`).
+    Panel(String),
+}
+
+impl QuoteTarget {
+    pub fn is_composer(&self) -> bool {
+        matches!(self, Self::Composer)
+    }
+
+    pub fn panel(key: impl Into<String>) -> Self {
+        Self::Panel(key.into())
+    }
+}
+
 /// Object-safe host boundary for timeline/terminal quoting, composer comment cards, and the
 /// floating quote-comment editor.
 ///
@@ -130,5 +150,63 @@ pub trait QuoteHost: opencode_kernel::AppEnv {
     /// Handles clicking a plugin note card (e.g. a browser element/page comment) to reveal its source.
     fn open_note_card(&mut self, origin: &str, href: &str, tx: &mut Tx) {
         let _ = (origin, href, tx);
+    }
+
+    // ---- target-aware dispatch (defaults preserve main-composer behavior) ----
+
+    fn quotes_for(&self, target: &QuoteTarget) -> &Quotes {
+        let _ = target;
+        self.quotes()
+    }
+
+    fn quotes_for_mut(&mut self, target: &QuoteTarget) -> &mut Quotes {
+        let _ = target;
+        self.quotes_mut()
+    }
+
+    fn quote_session_for(&self, target: &QuoteTarget) -> Option<&str> {
+        target.is_composer().then(|| self.quote_session()).flatten()
+    }
+
+    fn quote_session_busy_for(&self, target: &QuoteTarget) -> bool {
+        target.is_composer() && self.quote_session_busy()
+    }
+
+    fn quote_follow_up_for(&self, target: &QuoteTarget) -> FollowUp {
+        if target.is_composer() { self.quote_follow_up() } else { FollowUp::Queue }
+    }
+
+    fn can_send_quote_for(&self, target: &QuoteTarget) -> bool {
+        target.is_composer() && self.can_send_quote()
+    }
+
+    fn send_quote_for(&mut self, target: &QuoteTarget, key: u64, from: Option<&str>, tx: &mut Tx) -> Option<Option<String>> {
+        if target.is_composer() { self.send_quote(key, from, tx) } else { let _ = (key, from, tx); None }
+    }
+
+    fn quote_send_result_for(&self, target: &QuoteTarget, id: &str) -> Option<SendResult> {
+        if target.is_composer() { self.quote_send_result(id) } else { let _ = id; None }
+    }
+
+    fn delete_failed_quote_prompt_for(&mut self, target: &QuoteTarget, id: &str) {
+        if target.is_composer() {
+            self.delete_failed_quote_prompt(id);
+        }
+    }
+
+    fn auto_focus_composer_for(&self, target: &QuoteTarget, tx: &Tx) -> bool {
+        target.is_composer() && self.auto_focus_composer(tx)
+    }
+
+    fn set_composer_focused_for(&mut self, target: &QuoteTarget, focused: bool) {
+        if target.is_composer() {
+            self.set_composer_focused(focused);
+        }
+    }
+
+    /// Whether a plugin panel quote's source node is still mounted and visible.
+    fn plugin_quote_visible(&self, target: &QuoteTarget, session: &str, owner: &str, scroll_key: &str) -> bool {
+        let _ = (target, session, owner, scroll_key);
+        false
     }
 }

@@ -7,7 +7,7 @@ use std::collections::HashSet;
 
 use opencode_plugin_runtime::ui_nodes::{self, dir, named_icon, text_style};
 use opencode_ui::popup::MenuButton as _;
-use rune::{El, TextStyle, Tx, el, row, text};
+use rune::{El, TextStyle, Tx, col, el, row, text};
 use rune_psychoscript::{Data, HostNode, LogLevel, NodeArgs};
 
 use crate::App;
@@ -38,6 +38,8 @@ pub fn all() -> Vec<HostNode> {
         ui_nodes::node("splitPane", super::split_pane::node),
         ui_nodes::node("code", super::code_node::node),
         ui_nodes::node("markdown", markdown),
+        ui_nodes::node("quoteCards", quote_cards),
+        ui_nodes::node("sentQuoteCards", sent_quote_cards),
         ui_nodes::node("genUi", gen_ui),
     ]);
     all.extend(native::nodes());
@@ -709,14 +711,67 @@ fn markdown(a: &mut NodeArgs) -> Result<El, String> {
     if let Some(lh) = a.number("lineHeight") {
         md = md.body_font(session_view::style::MD.lh(lh as f32));
     }
+    let quote_target = a.string("quoteTarget").map(str::to_owned);
+    let quote_scroll = a.string("quoteScrollKey").unwrap_or_default().to_owned();
     let on_quote = a.press_later("onQuote");
     let owner = a.string("key").unwrap_or_default().to_owned();
     let none: Vec<(&[std::ops::Range<usize>], rune_kit::Highlight)> = Vec::new();
     let el = session_view::style::markdown_styled::<App, _>(&pal, &source, 0.0, a.flag("streaming"), md, none, Vec::new(), None, &[], None, None);
+    if let Some(target) = quote_target.filter(|t| !t.is_empty()) {
+        let owner_key = owner;
+        return Ok(el.on_selection_change(move |app: &mut App, change: &rune::SelectionChange, tx: &mut Tx| {
+            let Some(session) = crate::quote::panel_target_session(app, &target) else { return };
+            let qt = crate::quote::QuoteTarget::Panel(target.clone());
+            crate::quote::plugin_markdown_change(app, &qt, &session, &owner_key, &quote_scroll, change, tx);
+        }));
+    }
     let Some(on_quote) = on_quote else {
         return Ok(el);
     };
     Ok(el.on_selection_change(move |app: &mut App, change: &rune::SelectionChange, tx: &mut Tx| {
         super::quote_selection::changed(app, &owner, &on_quote, change, tx);
     }))
+}
+
+/// `ui.quoteCards`: the host-rendered quote cards waiting in a plugin panel's composer (for
+/// example a `/btw` sidechat), using the same cards and comment editor as the main composer.
+fn quote_cards(a: &mut NodeArgs) -> Result<El, String> {
+    let target = a.string("quoteTarget").unwrap_or_default().to_owned();
+    if target.is_empty() {
+        return Ok(el());
+    }
+    let pal = p(a);
+    let qt = crate::quote::QuoteTarget::Panel(target);
+    cx::with_app(|app| {
+        let chips = crate::quote::cards::chips_for(app, &qt, &pal);
+        let mut cards = col().key("quote-cards").w_full().gap(6.0);
+        for chip in chips {
+            cards = cards.child(chip);
+        }
+        cards
+    })
+    .ok_or_else(|| "ui.quoteCards draws only in a render".to_owned())
+}
+
+/// `ui.sentQuoteCards`: the host-rendered quote cards a sent plugin panel message carried.
+fn sent_quote_cards(a: &mut NodeArgs) -> Result<El, String> {
+    let pal = p(a);
+    let mut quotes = Vec::new();
+    if let Some(rune_psychoscript::Data::List(items)) = a.data("quotes") {
+        for item in items {
+            let Some(text) = item.get("text").as_str() else { continue };
+            let comment = item.get("comment").as_str().unwrap_or_default();
+            let comment = (!comment.trim().is_empty()).then(|| comment.to_owned());
+            quotes.push(opencode_kit::model::PromptComment::Quote(opencode_kit::model::Quote {
+                text: text.to_owned(),
+                comment,
+                source: None,
+            }));
+        }
+    }
+    let mut cards = col().key("sent-quote-cards").w_full().gap(8.0).max_w(320.0);
+    for (i, quote) in quotes.iter().enumerate() {
+        cards = cards.child(session_view::user_parts::comment_card(&pal, quote, false, false, true).key(format!("sent-quote-{i}")));
+    }
+    Ok(cards)
 }

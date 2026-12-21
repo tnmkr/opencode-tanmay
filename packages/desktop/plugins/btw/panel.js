@@ -2,6 +2,10 @@
 // each answer as a reply with Copy and its agent, model and duration, Working while the latest
 // question runs, or why it failed with Retry. A composer under the conversation asks follow-up
 // questions. Its label in the strip is the first question beside the comment icon.
+//
+// Quotes selected in an answer use the host's quote toolbar/editor (`ui.markdown` quoteTarget);
+// pending quote cards and sent-turn quote cards are host-rendered (`ui.quoteCards`,
+// `ui.sentQuoteCards`), matching the main chat's cards.
 
 const ui = require("@opencode/ui");
 const machine = require("./machine");
@@ -192,7 +196,6 @@ const ANSWER_FOOTER = Object.freeze({
 });
 const PANEL = Object.freeze({ key: "session-btw-panel", w: "full", h: "full", fill: "bg-base" });
 const SCROLL = Object.freeze({
-    key: "btw-scroll",
     w: "full",
     grow: 1,
     minH: 0,
@@ -221,40 +224,14 @@ const COMPOSER = Object.freeze({
     borderWidth: 0.5,
 });
 const COMPOSER_ROW = Object.freeze({ key: "btw-follow-up-row", w: "full", gap: 8, align: "end" });
-const QUOTE_CARD = Object.freeze({
-    w: "full",
-    gap: 6,
-    align: "center",
-    pad: 6,
-    radius: 6,
-    fill: "surface-1",
-    border: "border-base",
-    borderWidth: 0.5,
-});
-const QUOTE_TEXT = Object.freeze({
-    size: 12,
-    weight: "regular",
-    lineHeight: 18,
-    color: "text-weak",
-    wrap: true,
-    grow: 1,
-    minW: 0,
-});
-const QUOTE_COMMENT = Object.freeze({
-    size: 12,
-    weight: "regular",
-    lineHeight: 18,
-    color: "text-muted",
-    wrap: true,
-});
 
 function meta(words, truncate) {
     return ui.text(words, truncate ? META_CUT : META);
 }
 
-// The question (`user-message`): its bubble at the end, and under it, while hovered, its agent,
-// model and time with Copy message.
-function prompt(env, view, key, question, agent, model, stamp) {
+// The question (`user-message`): its bubble at the end, its quote cards under it when it quoted,
+// and under those, while hovered, its agent, model and time with Copy message.
+function prompt(env, view, key, display, quotes, question, agent, model, stamp) {
     const I18n = env.I18n;
     const marks = env.copied[key];
     const copied = marks != null && marks.question === question;
@@ -276,14 +253,28 @@ function prompt(env, view, key, question, agent, model, stamp) {
         line.push(meta(stamp));
     }
     const tip = I18n.T(copied ? "copied" : "copyMessage");
-    // Column container lets wrapped text constrain along the cross axis (matching
-    // `session-view`'s `user_bubble`), whereas a `row` keeps non-shrinking text on one line.
-    return ui.col(PROMPT, { key: `btw-prompt-${key}` }, [
-        ui.row(PROMPT_ROW, [
-            ui.row(BUBBLE_SLOT, [
-                ui.col(BUBBLE, [ui.text(question, QUESTION)]),
-            ]),
-        ]),
+    const rows = [];
+    if (display !== "") {
+        // Column container lets wrapped text constrain along the cross axis (matching
+        // `session-view`'s `user_bubble`), whereas a `row` keeps non-shrinking text on one line.
+        rows.push(
+            ui.row(PROMPT_ROW, [
+                ui.row(BUBBLE_SLOT, [
+                    ui.col(BUBBLE, [ui.text(display, QUESTION)]),
+                ]),
+            ])
+        );
+    }
+    if (quotes.length > 0) {
+        rows.push(
+            ui.row({ ...PROMPT_ROW, mt: display !== "" ? 8 : 0 }, [
+                ui.col({ w: "full", align: "end" }, [
+                    ui.sentQuoteCards({ key: `btw-sent-quotes-${key}`, quotes }),
+                ]),
+            ])
+        );
+    }
+    rows.push(
         ui.row(PROMPT_FOOTER, [
             ui.spacer(),
             ui.row(PROMPT_META, line),
@@ -296,13 +287,14 @@ function prompt(env, view, key, question, agent, model, stamp) {
                     markCopied(env, key, "question", question);
                 }
             ),
-        ]),
-    ]);
+        ])
+    );
+    return ui.col(PROMPT, { key: `btw-prompt-${key}` }, rows);
 }
 
 // The answer (`text-part`): Markdown at 14, and under it, while hovered, Copy answer with its
 // agent, model and duration.
-function answered(env, view, key, answer, agent, model, duration, onQuote) {
+function answered(env, view, key, answer, agent, model, duration, target, scrollKey) {
     const I18n = env.I18n;
     const marks = env.copied[key];
     const copied = marks != null && marks.answer === answer;
@@ -340,7 +332,14 @@ function answered(env, view, key, answer, agent, model, duration, onQuote) {
         footer.push(meta(parts.join(" \u00b7 "), true));
     }
     return ui.col({ ...ANSWER, key: `btw-answer-${key}` }, [
-        ui.markdown({ key: `btw-answer-md-${key}`, source: answer, lineHeight: 25.2, w: "full", onQuote }),
+        ui.markdown({
+            key: `btw-answer-md-${key}`,
+            source: answer,
+            lineHeight: 25.2,
+            w: "full",
+            quoteTarget: target,
+            quoteScrollKey: scrollKey,
+        }),
         ui.row(ANSWER_FOOTER, footer),
     ]);
 }
@@ -378,116 +377,22 @@ function failed(env, view, session, id, failure, key) {
     ]);
 }
 
-function quoteCard(env, session, id, quote) {
-    const I18n = env.I18n;
-    const comment = (quote.comment || "").trim();
-    const commentTip = I18n.T(comment === "" ? "followUp.addQuoteComment" : "followUp.editQuoteComment");
-    const removeTip = I18n.T("followUp.removeQuote");
-    const preview = quote.text.length > 240 ? `${quote.text.slice(0, 240).trimEnd()}…` : quote.text;
-    const body = [
-        ui.text(
-            preview
-                .split("\n")
-                .map((line) => (line === "" ? ">" : `> ${line}`))
-                .join("\n"),
-            QUOTE_TEXT
-        ),
-    ];
-    if (comment !== "") {
-        body.push(ui.text(comment, QUOTE_COMMENT));
-    }
-    const rows = [
-        ui.row({ key: `btw-quote-head-${quote.id}`, w: "full", gap: 6, align: "center" }, [
-            ui.col(
-                {
-                    key: `btw-quote-body-${quote.id}`,
-                    role: "button",
-                    label: commentTip,
-                    help: commentTip,
-                    grow: 1,
-                    minW: 0,
-                    gap: 4,
-                    onPress: () => env.toggleQuoteComment(session, id, quote.id),
-                },
-                body
-            ),
-            ui.row({ key: `btw-quote-actions-${quote.id}`, gap: 4, align: "center", revealOnHover: true }, [
-                ui.iconButton({
-                    key: `btw-quote-remove-${quote.id}`,
-                    icon: "close",
-                    label: removeTip,
-                    help: removeTip,
-                    size: "small",
-                    variant: "ghost-muted",
-                    onPress: () => env.removeQuote(session, id, quote.id),
-                }),
-            ]),
-        ]),
-    ];
-    return ui.col({ ...QUOTE_CARD, key: `btw-quote-${quote.id}` }, rows);
-}
-
-// The floating comment popover for one pending sidechat quote.
-panel.quoteComment = function (env, view, props) {
-    const data = props && props.data && typeof props.data === "object" ? props.data : {};
-    const session = String(data.session ?? "");
-    const id = String(data.id ?? "");
-    const quoteId = data.quoteId;
-    const quote = env.quotesFor(session, id).find((q) => q.id === quoteId);
-    if (quote == null) {
-        return null;
-    }
-    const I18n = env.I18n;
-    env.commentEditor.Version();
-    const preview = quote.text.length > 280 ? `${quote.text.slice(0, 280).trimEnd()}…` : quote.text;
-    return ui.col({ key: "btw-quote-comment-popover", w: "full", gap: 8, pad: 4 }, [
-        ui.text(
-            preview
-                .split("\n")
-                .map((line) => (line === "" ? ">" : `> ${line}`))
-                .join("\n"),
-            QUOTE_TEXT
-        ),
-        ui.field({
-            key: "btw-quote-comment-popover-field",
-            editor: env.commentEditor,
-            grow: 1,
-            shrink: true,
-            minW: 0,
-            minH: 32,
-            placeholder: I18n.T("followUp.quoteCommentPlaceholder"),
-            label: I18n.T("followUp.quoteCommentPlaceholder"),
-            onSubmit: () => env.closeQuoteComment(),
-        }),
-        ui.row({ key: "btw-quote-comment-popover-actions", w: "full", gap: 8, justify: "end", align: "center" }, [
-            ui.iconButton({
-                key: "btw-quote-comment-done",
-                icon: "check",
-                label: I18n.T("followUp.quoteCommentDone"),
-                help: I18n.T("followUp.quoteCommentDone"),
-                variant: "neutral",
-                size: "small",
-                onPress: () => env.closeQuoteComment(),
-            }),
-        ]),
-    ]);
-};
-
 // The follow-up composer under the conversation. `Mod+Enter` or Send submits; the field is
-// disabled while the latest turn is running.
-function composer(env, view, session, id, running) {
+// disabled while the latest turn is running. Pending quote cards are drawn by the host with the
+// main chat's card component, and the comment editor floats beside the selected passage.
+function composer(env, view, session, id, running, quotes, quoteRevision, target) {
     const I18n = env.I18n;
     const look = `${env.Theme.Current().id}:${env.Theme.IsDark()}:${I18n.Locale().id}`;
-    const quotes = env.quotesFor(session, id);
-    const editingQuote = env.editingQuoteFor(session, id);
     const empty = env.editor.Text().trim() === "" && quotes.length === 0;
-    const quoteVersion = quotes.map((quote) => `${quote.id}:${quote.text}:${quote.comment || ""}`).join("\u0000");
-    const commentOpen = env.quoteCommentOpen();
+    const quoteVersion = quotes.map((quote) => `${quote.text}:${quote.comment || ""}`).join("\u0000");
     return view.Memo(
         `btw-composer-${id}`,
-        `${running}:${empty}:${quoteVersion}:${editingQuote ?? ""}:${commentOpen}:${env.editor.Version()}:${env.commentEditor.Version()}:${look}`,
+        `${running}:${empty}:${quoteVersion}:${quoteRevision}:${env.editor.Version()}:${look}`,
         () => {
-            const rows = quotes.map((quote) => quoteCard(env, session, id, quote));
+            const rows = [];
+            if (quotes.length > 0) {
+                rows.push(ui.quoteCards({ key: `btw-quote-cards-${id}`, quoteTarget: target, w: "full" }));
+            }
             rows.push(
                 ui.row(COMPOSER_ROW, [
                     ui.field({
@@ -524,6 +429,10 @@ function composer(env, view, session, id, running) {
 panel.render = function (env, view, props) {
     const session = props.sessionId;
     const id = props.instance ?? "";
+    const target = env.targetKey(session, id);
+    const quotes = env.quotesList(session, id);
+    const quoteRevision = env.quoteRevision(session, id);
+    const scrollKey = `btw-scroll-${id}`;
     const [phase, info, turns] = machine.view(env.state, env.saved(session), session, id);
     const body = [];
     const look = `${env.Theme.Current().id}:${env.Theme.IsDark()}:${env.I18n.Locale().id}`;
@@ -536,26 +445,28 @@ panel.render = function (env, view, props) {
             const model = modelLabel(env, turn.model ?? info.model);
             const stamp = turn.created != null ? env.I18n.Date(turn.created, "time") : "";
             const marks = env.copied[key];
+            const display = typeof turn.display === "string" ? turn.display : turn.question;
+            const turnQuotes = Array.isArray(turn.quotes) ? turn.quotes : [];
+            const quoteVersion = turnQuotes.map((quote) => `${quote.text}:${quote.comment || ""}`).join("\u0000");
             // The question and the answer are each built again only when what they show changes:
             // copying one keeps the other.
             const asked = marks != null && marks.question === turn.question;
             body.push(
                 view.Memo(
                     `btw-prompt-${key}`,
-                    `${turn.question}:${agent}:${model}:${stamp}:${asked}:${look}`,
-                    () => prompt(env, view, key, turn.question, agent, model, stamp)
+                    `${turn.question}:${display}:${quoteVersion}:${agent}:${model}:${stamp}:${asked}:${look}`,
+                    () => prompt(env, view, key, display, turnQuotes, turn.question, agent, model, stamp)
                 )
             );
             if (turn.answer != null && !(last && (phase.kind === "running" || phase.kind === "failed"))) {
                 const answer = turn.answer;
                 const duration = turn.duration;
                 const took = marks != null && marks.answer === answer;
-                const onQuote = (event) => env.addQuote(session, id, event.text);
                 body.push(
                     view.Memo(
                         `btw-answer-${key}`,
-                        `${answer}:${agent}:${model}:${duration}:${took}:${look}`,
-                        () => answered(env, view, key, answer, agent, model, duration, onQuote)
+                        `${answer}:${agent}:${model}:${duration}:${took}:${target}:${scrollKey}:${look}`,
+                        () => answered(env, view, key, answer, agent, model, duration, target, scrollKey)
                     )
                 );
             }
@@ -566,9 +477,9 @@ panel.render = function (env, view, props) {
             }
         }
     }
-    const children = [ui.col(SCROLL, [ui.col(CONTENT, body)])];
+    const children = [ui.col({ ...SCROLL, key: scrollKey }, [ui.col(CONTENT, body)])];
     if (info && phase.kind !== "missing") {
-        children.push(composer(env, view, session, id, phase.kind === "running"));
+        children.push(composer(env, view, session, id, phase.kind === "running", quotes, quoteRevision, target));
     }
     return ui.col(PANEL, children);
 };

@@ -263,6 +263,24 @@ impl EncodeData for spec::PairingCode {
     }
 }
 
+/// Static property keys for `PanelQuote` (zero dynamic key interning).
+pub mod panel_quote {
+    use rune_psychoscript::bridge::Key;
+    pub const KEY_TEXT: Key = Key::new("text");
+    pub const KEY_COMMENT: Key = Key::new("comment");
+}
+
+impl EncodeVal for spec::PanelQuote {
+    fn encode_val(self, ctx: &mut HostCtx<'_>) -> Val {
+        let v_text = self.text.encode_val(ctx);
+        let v_comment = self.comment.encode_val(ctx);
+        record(ctx, 2, |out| {
+            out.key_val(panel_quote::KEY_TEXT, v_text);
+            out.key_val(panel_quote::KEY_COMMENT, v_comment);
+        })
+    }
+}
+
 /// Static property keys for `PanelSidebarInfo` (zero dynamic key interning).
 pub mod panel_sidebar_info {
     use rune_psychoscript::bridge::Key;

@@ -86,6 +86,10 @@ string_enum! {
         Code = "code",
         /// Markdown, as the timeline draws a reply.
         Markdown = "markdown",
+        /// The host-rendered quote cards waiting in a plugin panel's composer.
+        QuoteCards = "quoteCards",
+        /// The host-rendered quote cards a sent plugin panel message carried.
+        SentQuoteCards = "sentQuoteCards",
         /// A long list that builds only its visible rows.
         VirtualList = "virtualList",
         /// A terminal.
@@ -135,7 +139,7 @@ impl NodeKind {
     pub fn category(self) -> NodeCategory {
         match self {
             Self::Box | Self::Row | Self::Col | Self::Frame | Self::Spacer | Self::Divider | Self::Listbox | Self::Option | Self::SplitPane => NodeCategory::Layout,
-            Self::Text | Self::Rich | Self::Icon | Self::Image | Self::Video | Self::Surface | Self::Metric | Self::Shimmer | Self::Keybind | Self::ProgressCircle => NodeCategory::Content,
+            Self::Text | Self::Rich | Self::Icon | Self::Image | Self::Video | Self::Surface | Self::Metric | Self::Shimmer | Self::Keybind | Self::ProgressCircle | Self::QuoteCards | Self::SentQuoteCards => NodeCategory::Content,
             Self::Button | Self::IconButton | Self::Switch | Self::Checkbox | Self::Radio | Self::Field | Self::Select | Self::Segmented | Self::Loader | Self::ServerIndicator | Self::Pill | Self::Badge | Self::SettingsRow | Self::SettingsList | Self::FlyoutRow | Self::DialogHeader | Self::Tooltip | Self::DragItem | Self::DropZone => NodeCategory::Control,
             Self::Code | Self::Markdown | Self::VirtualList | Self::TerminalSurface | Self::TerminalTabLabel | Self::BrowserSurface | Self::CodeView | Self::DiffView | Self::FileTree | Self::PanelSidebar | Self::OpenInButton | Self::OfficePages | Self::OfficeSheet | Self::GenUi | Self::Embed | Self::PerfChart => NodeCategory::Native,
         }
@@ -185,6 +189,8 @@ impl NodeKind {
             Self::SplitPane => &UI_SPLIT_PANE_PROPS,
             Self::Code => &UI_CODE_PROPS,
             Self::Markdown => &UI_MARKDOWN_PROPS,
+            Self::QuoteCards => &UI_QUOTE_CARDS_PROPS,
+            Self::SentQuoteCards => &UI_SENT_QUOTE_CARDS_PROPS,
             Self::VirtualList => &UI_VIRTUAL_LIST_PROPS,
             Self::TerminalSurface => &UI_TERMINAL_SURFACE_PROPS,
             Self::TerminalTabLabel => &UI_TERMINAL_TAB_LABEL_PROPS,
@@ -529,6 +535,8 @@ pub static UI_MARKDOWN_PROPS: PropsSpec = PropsSpec::new("UiMarkdownProps", Some
     PropSpec::new("selectable", PropType::Bool, false),
     PropSpec::new("streaming", PropType::Bool, false),
     PropSpec::new("onQuote", PropType::Handler, false),
+    PropSpec::new("quoteTarget", PropType::String, false),
+    PropSpec::new("quoteScrollKey", PropType::String, false),
 ]);
 
 /// `UiMetricProps`.
@@ -604,6 +612,11 @@ pub static UI_PROGRESS_CIRCLE_PROPS: PropsSpec = PropsSpec::new("UiProgressCircl
     PropSpec::new("progress", PropType::Color, false),
 ]);
 
+/// `UiQuoteCardsProps`.
+pub static UI_QUOTE_CARDS_PROPS: PropsSpec = PropsSpec::new("UiQuoteCardsProps", Some(&UI_LAYOUT_PROPS), &[
+    PropSpec::new("quoteTarget", PropType::String, true),
+]);
+
 /// `UiRadioProps`.
 pub static UI_RADIO_PROPS: PropsSpec = PropsSpec::new("UiRadioProps", Some(&UI_LAYOUT_PROPS), &[
     PropSpec::new("text", PropType::String, true),
@@ -629,6 +642,11 @@ pub static UI_SELECT_PROPS: PropsSpec = PropsSpec::new("UiSelectProps", Some(&UI
     PropSpec::new("options", PropType::List("UiSelectOption"), true),
     PropSpec::new("disabled", PropType::Bool, false),
     PropSpec::new("onChange", PropType::Handler, false),
+]);
+
+/// `UiSentQuoteCardsProps`.
+pub static UI_SENT_QUOTE_CARDS_PROPS: PropsSpec = PropsSpec::new("UiSentQuoteCardsProps", Some(&UI_LAYOUT_PROPS), &[
+    PropSpec::new("quotes", PropType::List("PanelQuote"), true),
 ]);
 
 /// `UiServerIndicatorProps`.

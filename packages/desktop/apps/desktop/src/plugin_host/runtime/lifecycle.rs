@@ -192,6 +192,7 @@ pub(super) fn stop_impl(app: &mut App, i: usize, script: Box<dyn LiveVm>, sleepi
     crate::plugin_host::ui::titlebar_pill::clear_plugin(app, &half.id);
     reap::clear_transient_ui(app, &half.id, false, None);
     services::ui::clear_plugin_scroll(app, &half.id);
+    crate::quote::panel_clear_plugin(app, &half.id);
     opencode_ui::themes::unregister_plugin(&half.id);
     crate::plugin_host::contrib::invalidate_themes();
     if app.settings.theme.starts_with(&format!("{}:", half.id)) {

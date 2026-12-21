@@ -26,6 +26,9 @@ pub enum Origin {
     Timeline,
     /// A rendered Markdown file in the Files pane (`scroll_key`, workspace path `path`).
     MarkdownFile { path: String, scroll_key: String },
+    /// Answer Markdown inside a plugin panel (for example a `/btw` sidechat), anchored to the
+    /// Markdown element `owner` and scrolled by the panel container `scroll_key`.
+    PluginMarkdown { owner: String, scroll_key: String },
 }
 
 /// What the toolbar offers to quote (`ActiveQuote`).

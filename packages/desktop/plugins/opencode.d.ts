@@ -1,4 +1,4 @@
-// OpenCode plugin contract 1.22: TypeScript ambient declarations for Psychoscript JS plugins.
+// OpenCode plugin contract 1.23: TypeScript ambient declarations for Psychoscript JS plugins.
 // Generated from crates/opencode-plugin-spec/contract.json by `cargo run -p opencode-plugin-spec -- --write`. Do not edit.
 // Type-check plugins with `tsc --noEmit -p plugins/tsconfig.json`.
 
@@ -4877,6 +4877,188 @@ interface UiMarkdownProps {
      * @since 1.22
      */
     onQuote?: UiHandler;
+    /**
+     * A panel quote target registered with `PanelQuotes.Register`: selections in this Markdown feed the host quote toolbar, editor and cards for that target.
+     * @since 1.23
+     */
+    quoteTarget?: string;
+    /**
+     * The key of the scrolling panel container holding this Markdown, so the host quote editor follows its text while scrolling.
+     * @since 1.23
+     */
+    quoteScrollKey?: string;
+}
+
+/** `ui.quoteCards` props: the host-rendered quote cards waiting in a plugin panel's composer. */
+interface UiQuoteCardsProps {
+    /** Identity among siblings across renders, and the anchor key for popovers and menus. */
+    key?: string;
+    /** Width. */
+    w?: UiSize;
+    /** Height. */
+    h?: UiSize;
+    /** Minimum width. */
+    minW?: number;
+    /** Minimum height. */
+    minH?: number;
+    /** Maximum width. */
+    maxW?: number;
+    /** Maximum height. */
+    maxH?: number;
+    /** Share of a stack's free space. */
+    grow?: number;
+    /** May shrink below its content size. */
+    shrink?: boolean;
+    /** Padding on every side. */
+    pad?: number;
+    /** Left and right padding. */
+    px?: number;
+    /** Top and bottom padding. */
+    py?: number;
+    /** Top padding. */
+    pt?: number;
+    /** Right padding. */
+    pr?: number;
+    /** Bottom padding. */
+    pb?: number;
+    /** Left padding. */
+    pl?: number;
+    /** Margin on every side. */
+    m?: number;
+    /** Left and right margin. */
+    mx?: number;
+    /** Top and bottom margin. */
+    my?: number;
+    /** Top margin. */
+    mt?: number;
+    /** Right margin. */
+    mr?: number;
+    /** Bottom margin. */
+    mb?: number;
+    /** Left margin. */
+    ml?: number;
+    /** Takes the node out of flow, at these offsets from its parent's edges. */
+    pin?: UiPin;
+    /** 0 to 1. */
+    opacity?: number;
+    /** The accessibility role. */
+    role?: Role;
+    /** The accessible name. */
+    label?: string;
+    /** A tooltip. */
+    help?: string;
+    /** Where the tooltip shows. Defaults to below. */
+    helpSide?: Side;
+    /**
+     * Keeps the tooltip showing while true, whatever the pointer does, as Desktop's `Tooltip forceOpen`: a Copy button's "Copied" for a moment after the press.
+     * @since 1.7
+     */
+    helpOpen?: boolean;
+    /** Which way the subtree reads, as HTML's `dir` does: `ltr` or `rtl` keeps a figure or a path in that order inside a window running the other way, `auto` takes a text's first strong direction (a name). On `ui.field` it is the value's direction, as on an `input`: `auto` starts an Arabic name at the right, `ltr` keeps an address or a host left to right. Defaults to the window's. */
+    dir?: "ltr" | "rtl" | "auto";
+    /**
+     * The pointer's shape over the node and over what is inside it that sets none, by its CSS `cursor` name. Desktop shows the arrow on controls; set this only where its style sheet names another cursor, as the browser's address field does (`text`).
+     * @since 1.10
+     */
+    cursor?: "default" | "pointer" | "text" | "grab" | "grabbing" | "not-allowed" | "move" | "col-resize" | "row-resize" | "ew-resize" | "ns-resize" | "nwse-resize" | "nesw-resize" | "crosshair" | "cell" | "zoom-in" | "zoom-out";
+    /**
+     * The panel quote target registered with `PanelQuotes.Register`.
+     * @since 1.23
+     */
+    quoteTarget: string;
+}
+
+/** `ui.sentQuoteCards` props: the host-rendered quote cards a sent plugin panel message carried. */
+interface UiSentQuoteCardsProps {
+    /** Identity among siblings across renders, and the anchor key for popovers and menus. */
+    key?: string;
+    /** Width. */
+    w?: UiSize;
+    /** Height. */
+    h?: UiSize;
+    /** Minimum width. */
+    minW?: number;
+    /** Minimum height. */
+    minH?: number;
+    /** Maximum width. */
+    maxW?: number;
+    /** Maximum height. */
+    maxH?: number;
+    /** Share of a stack's free space. */
+    grow?: number;
+    /** May shrink below its content size. */
+    shrink?: boolean;
+    /** Padding on every side. */
+    pad?: number;
+    /** Left and right padding. */
+    px?: number;
+    /** Top and bottom padding. */
+    py?: number;
+    /** Top padding. */
+    pt?: number;
+    /** Right padding. */
+    pr?: number;
+    /** Bottom padding. */
+    pb?: number;
+    /** Left padding. */
+    pl?: number;
+    /** Margin on every side. */
+    m?: number;
+    /** Left and right margin. */
+    mx?: number;
+    /** Top and bottom margin. */
+    my?: number;
+    /** Top margin. */
+    mt?: number;
+    /** Right margin. */
+    mr?: number;
+    /** Bottom margin. */
+    mb?: number;
+    /** Left margin. */
+    ml?: number;
+    /** Takes the node out of flow, at these offsets from its parent's edges. */
+    pin?: UiPin;
+    /** 0 to 1. */
+    opacity?: number;
+    /** The accessibility role. */
+    role?: Role;
+    /** The accessible name. */
+    label?: string;
+    /** A tooltip. */
+    help?: string;
+    /** Where the tooltip shows. Defaults to below. */
+    helpSide?: Side;
+    /**
+     * Keeps the tooltip showing while true, whatever the pointer does, as Desktop's `Tooltip forceOpen`: a Copy button's "Copied" for a moment after the press.
+     * @since 1.7
+     */
+    helpOpen?: boolean;
+    /** Which way the subtree reads, as HTML's `dir` does: `ltr` or `rtl` keeps a figure or a path in that order inside a window running the other way, `auto` takes a text's first strong direction (a name). On `ui.field` it is the value's direction, as on an `input`: `auto` starts an Arabic name at the right, `ltr` keeps an address or a host left to right. Defaults to the window's. */
+    dir?: "ltr" | "rtl" | "auto";
+    /**
+     * The pointer's shape over the node and over what is inside it that sets none, by its CSS `cursor` name. Desktop shows the arrow on controls; set this only where its style sheet names another cursor, as the browser's address field does (`text`).
+     * @since 1.10
+     */
+    cursor?: "default" | "pointer" | "text" | "grab" | "grabbing" | "not-allowed" | "move" | "col-resize" | "row-resize" | "ew-resize" | "ns-resize" | "nwse-resize" | "nesw-resize" | "crosshair" | "cell" | "zoom-in" | "zoom-out";
+    /**
+     * The quotes the sent turn carried.
+     * @since 1.23
+     */
+    quotes: PanelQuote[];
+}
+
+/** One pending or sent quote card in a plugin panel (for example a `/btw` sidechat). */
+interface PanelQuote {
+    /**
+     * The quoted text.
+     * @since 1.23
+     */
+    text: string;
+    /**
+     * The comment saved with the quote, or an empty string.
+     * @since 1.23
+     */
+    comment: string;
 }
 
 /** `ui.virtualList` props. Native: windowing, the height cache and scroll anchoring stay in the host; The plugin builds only the rows that come into view. */
@@ -10969,6 +11151,26 @@ interface CommentsService {
     readonly Changed: Signal<[]>;
 }
 
+/** Host-rendered quote toolbar, comment editor and cards for a plugin panel's own draft (for example a `/btw` sidechat). The window half only: `ctx.GetService("PanelQuotes")`. */
+interface PanelQuotesService {
+    /** Registers panel quote target `target` for the calling plugin's panel `panel` (instance `instance`) in session `session`. */
+    Register(target: string, session: string, panel: string, instance?: string): void;
+    /** Removes panel quote target `target` and its pending quotes. */
+    Remove(target: string): void;
+    /** Marks the panel's chat as running so direct-send from the quote editor waits. */
+    SetBusy(target: string, busy: boolean): void;
+    /** Lists the quotes waiting in the panel's composer. */
+    List(target: string): PanelQuote[];
+    /** A number that changes when the panel quote draft state changes (cards, comments, or the open editor). */
+    Revision(target: string): number;
+    /** Returns the quotes waiting in the panel's composer (including an open editor's draft comment) and clears them. */
+    Drain(target: string): PanelQuote[];
+    /** Returns and clears the quote a direct send from the editor requested. */
+    TakeSend(target: string): PanelQuote[];
+    /** Fires with `target` when Ctrl+Return in the quote editor sends that quote as the panel's next turn. */
+    readonly SendRequested: Signal<[string]>;
+}
+
 /** OS-backed encrypted secret storage (macOS Keychain, Windows Credential Manager, Linux Secret Service), namespaced per plugin (`opencode.plugin.<id>`) at the API boundary. Fail-closed: never falls back to plaintext files. Keys must match `[A-Za-z0-9._-]` (1..128 bytes, no leading `-`), and values are capped uniformly at 2560 bytes. Both halves: `ctx.GetService("Secrets")`. */
 interface SecretsService {
     /**
@@ -11106,6 +11308,11 @@ interface WindowServices {
      * @since 1.15
      */
     readonly Comments: CommentsService;
+    /**
+     * Host-rendered quote toolbar, comment editor and cards for a plugin panel's own draft (for example a `/btw` sidechat).
+     * @since 1.23
+     */
+    readonly PanelQuotes: PanelQuotesService;
     /**
      * OS-backed encrypted secret storage (macOS Keychain, Windows Credential Manager, Linux Secret Service), namespaced per plugin (`opencode.plugin.<id>`) at the API boundary. Fail-closed: never falls back to plaintext files. Keys must match `[A-Za-z0-9._-]` (1..128 bytes, no leading `-`), and values are capped uniformly at 2560 bytes.
      * @since 1.15
@@ -11245,6 +11452,11 @@ interface WindowContext {
     GetService(name: "Comments"): CommentsService;
     /**
      * Returns a host service by name; each overload narrows the type. The app half alone has: Askpass.
+     * @since 1.23
+     */
+    GetService(name: "PanelQuotes"): PanelQuotesService;
+    /**
+     * Returns a host service by name; each overload narrows the type. The app half alone has: Askpass.
      * @since 1.15
      */
     GetService(name: "Secrets"): SecretsService;
@@ -11293,7 +11505,7 @@ interface WindowContext {
     readonly FocusChanged: Signal<[boolean]>;
 }
 
-/** Lazy host services available in the app half (`const { Server, I18n } = ctx.services`). The window half alone has: Popover, Dialog, Tabs, Menu, Layout, Links, Commands, Diff, Browser, Composer, Office, Images, Video, Audio, Embeds, Windows, Timeline, Comments. */
+/** Lazy host services available in the app half (`const { Server, I18n } = ctx.services`). The window half alone has: Popover, Dialog, Tabs, Menu, Layout, Links, Commands, Diff, Browser, Composer, Office, Images, Video, Audio, Embeds, Windows, Timeline, Comments, PanelQuotes. */
 interface AppServices {
     /** The sessions the app holds. */
     readonly Sessions: SessionsService;
@@ -11373,64 +11585,64 @@ interface AppContext {
     CreateSignal<T extends unknown[] = any[]>(): ScriptSignal<T>;
     /** Carries plain data across a hot reload: the host calls `save` on the old code and `load` on the new. */
     BindHotState(save: () => any, load: (state: any) => void): void;
-    /** Lazy host services map: destructure services (`const { Server, I18n } = ctx.services`) without eagerly initializing unused ones. The window half alone has: Popover, Dialog, Tabs, Menu, Layout, Links, Commands, Diff, Browser, Composer, Office, Images, Video, Audio, Embeds, Windows, Timeline, Comments. */
+    /** Lazy host services map: destructure services (`const { Server, I18n } = ctx.services`) without eagerly initializing unused ones. The window half alone has: Popover, Dialog, Tabs, Menu, Layout, Links, Commands, Diff, Browser, Composer, Office, Images, Video, Audio, Embeds, Windows, Timeline, Comments, PanelQuotes. */
     readonly services: AppServices;
-    /** Returns a host service by name; each overload narrows the type. The window half alone has: Popover, Dialog, Tabs, Menu, Layout, Links, Commands, Diff, Browser, Composer, Office, Images, Video, Audio, Embeds, Windows, Timeline, Comments. */
+    /** Returns a host service by name; each overload narrows the type. The window half alone has: Popover, Dialog, Tabs, Menu, Layout, Links, Commands, Diff, Browser, Composer, Office, Images, Video, Audio, Embeds, Windows, Timeline, Comments, PanelQuotes. */
     GetService(name: "Sessions"): SessionsService;
-    /** Returns a host service by name; each overload narrows the type. The window half alone has: Popover, Dialog, Tabs, Menu, Layout, Links, Commands, Diff, Browser, Composer, Office, Images, Video, Audio, Embeds, Windows, Timeline, Comments. */
+    /** Returns a host service by name; each overload narrows the type. The window half alone has: Popover, Dialog, Tabs, Menu, Layout, Links, Commands, Diff, Browser, Composer, Office, Images, Video, Audio, Embeds, Windows, Timeline, Comments, PanelQuotes. */
     GetService(name: "Models"): ModelsService;
-    /** Returns a host service by name; each overload narrows the type. The window half alone has: Popover, Dialog, Tabs, Menu, Layout, Links, Commands, Diff, Browser, Composer, Office, Images, Video, Audio, Embeds, Windows, Timeline, Comments. */
+    /** Returns a host service by name; each overload narrows the type. The window half alone has: Popover, Dialog, Tabs, Menu, Layout, Links, Commands, Diff, Browser, Composer, Office, Images, Video, Audio, Embeds, Windows, Timeline, Comments, PanelQuotes. */
     GetService(name: "Server"): ServerService;
-    /** Returns a host service by name; each overload narrows the type. The window half alone has: Popover, Dialog, Tabs, Menu, Layout, Links, Commands, Diff, Browser, Composer, Office, Images, Video, Audio, Embeds, Windows, Timeline, Comments. */
+    /** Returns a host service by name; each overload narrows the type. The window half alone has: Popover, Dialog, Tabs, Menu, Layout, Links, Commands, Diff, Browser, Composer, Office, Images, Video, Audio, Embeds, Windows, Timeline, Comments, PanelQuotes. */
     GetService(name: "Servers"): ServersService;
-    /** Returns a host service by name; each overload narrows the type. The window half alone has: Popover, Dialog, Tabs, Menu, Layout, Links, Commands, Diff, Browser, Composer, Office, Images, Video, Audio, Embeds, Windows, Timeline, Comments. */
+    /** Returns a host service by name; each overload narrows the type. The window half alone has: Popover, Dialog, Tabs, Menu, Layout, Links, Commands, Diff, Browser, Composer, Office, Images, Video, Audio, Embeds, Windows, Timeline, Comments, PanelQuotes. */
     GetService(name: "Http"): HttpService;
-    /** Returns a host service by name; each overload narrows the type. The window half alone has: Popover, Dialog, Tabs, Menu, Layout, Links, Commands, Diff, Browser, Composer, Office, Images, Video, Audio, Embeds, Windows, Timeline, Comments. */
+    /** Returns a host service by name; each overload narrows the type. The window half alone has: Popover, Dialog, Tabs, Menu, Layout, Links, Commands, Diff, Browser, Composer, Office, Images, Video, Audio, Embeds, Windows, Timeline, Comments, PanelQuotes. */
     GetService(name: "Process"): ProcessService;
-    /** Returns a host service by name; each overload narrows the type. The window half alone has: Popover, Dialog, Tabs, Menu, Layout, Links, Commands, Diff, Browser, Composer, Office, Images, Video, Audio, Embeds, Windows, Timeline, Comments. */
+    /** Returns a host service by name; each overload narrows the type. The window half alone has: Popover, Dialog, Tabs, Menu, Layout, Links, Commands, Diff, Browser, Composer, Office, Images, Video, Audio, Embeds, Windows, Timeline, Comments, PanelQuotes. */
     GetService(name: "Store"): StoreService;
-    /** Returns a host service by name; each overload narrows the type. The window half alone has: Popover, Dialog, Tabs, Menu, Layout, Links, Commands, Diff, Browser, Composer, Office, Images, Video, Audio, Embeds, Windows, Timeline, Comments. */
+    /** Returns a host service by name; each overload narrows the type. The window half alone has: Popover, Dialog, Tabs, Menu, Layout, Links, Commands, Diff, Browser, Composer, Office, Images, Video, Audio, Embeds, Windows, Timeline, Comments, PanelQuotes. */
     GetService(name: "Contracts"): ContractsService;
-    /** Returns a host service by name; each overload narrows the type. The window half alone has: Popover, Dialog, Tabs, Menu, Layout, Links, Commands, Diff, Browser, Composer, Office, Images, Video, Audio, Embeds, Windows, Timeline, Comments. */
+    /** Returns a host service by name; each overload narrows the type. The window half alone has: Popover, Dialog, Tabs, Menu, Layout, Links, Commands, Diff, Browser, Composer, Office, Images, Video, Audio, Embeds, Windows, Timeline, Comments, PanelQuotes. */
     GetService(name: "Console"): ConsoleService;
-    /** Returns a host service by name; each overload narrows the type. The window half alone has: Popover, Dialog, Tabs, Menu, Layout, Links, Commands, Diff, Browser, Composer, Office, Images, Video, Audio, Embeds, Windows, Timeline, Comments. */
+    /** Returns a host service by name; each overload narrows the type. The window half alone has: Popover, Dialog, Tabs, Menu, Layout, Links, Commands, Diff, Browser, Composer, Office, Images, Video, Audio, Embeds, Windows, Timeline, Comments, PanelQuotes. */
     GetService(name: "Toast"): ToastService;
-    /** Returns a host service by name; each overload narrows the type. The window half alone has: Popover, Dialog, Tabs, Menu, Layout, Links, Commands, Diff, Browser, Composer, Office, Images, Video, Audio, Embeds, Windows, Timeline, Comments. */
+    /** Returns a host service by name; each overload narrows the type. The window half alone has: Popover, Dialog, Tabs, Menu, Layout, Links, Commands, Diff, Browser, Composer, Office, Images, Video, Audio, Embeds, Windows, Timeline, Comments, PanelQuotes. */
     GetService(name: "Theme"): ThemeService;
-    /** Returns a host service by name; each overload narrows the type. The window half alone has: Popover, Dialog, Tabs, Menu, Layout, Links, Commands, Diff, Browser, Composer, Office, Images, Video, Audio, Embeds, Windows, Timeline, Comments. */
+    /** Returns a host service by name; each overload narrows the type. The window half alone has: Popover, Dialog, Tabs, Menu, Layout, Links, Commands, Diff, Browser, Composer, Office, Images, Video, Audio, Embeds, Windows, Timeline, Comments, PanelQuotes. */
     GetService(name: "App"): AppService;
-    /** Returns a host service by name; each overload narrows the type. The window half alone has: Popover, Dialog, Tabs, Menu, Layout, Links, Commands, Diff, Browser, Composer, Office, Images, Video, Audio, Embeds, Windows, Timeline, Comments. */
+    /** Returns a host service by name; each overload narrows the type. The window half alone has: Popover, Dialog, Tabs, Menu, Layout, Links, Commands, Diff, Browser, Composer, Office, Images, Video, Audio, Embeds, Windows, Timeline, Comments, PanelQuotes. */
     GetService(name: "System"): SystemService;
-    /** Returns a host service by name; each overload narrows the type. The window half alone has: Popover, Dialog, Tabs, Menu, Layout, Links, Commands, Diff, Browser, Composer, Office, Images, Video, Audio, Embeds, Windows, Timeline, Comments. */
+    /** Returns a host service by name; each overload narrows the type. The window half alone has: Popover, Dialog, Tabs, Menu, Layout, Links, Commands, Diff, Browser, Composer, Office, Images, Video, Audio, Embeds, Windows, Timeline, Comments, PanelQuotes. */
     GetService(name: "Notifications"): NotificationsService;
-    /** Returns a host service by name; each overload narrows the type. The window half alone has: Popover, Dialog, Tabs, Menu, Layout, Links, Commands, Diff, Browser, Composer, Office, Images, Video, Audio, Embeds, Windows, Timeline, Comments. */
+    /** Returns a host service by name; each overload narrows the type. The window half alone has: Popover, Dialog, Tabs, Menu, Layout, Links, Commands, Diff, Browser, Composer, Office, Images, Video, Audio, Embeds, Windows, Timeline, Comments, PanelQuotes. */
     GetService(name: "Workspace"): WorkspaceService;
-    /** Returns a host service by name; each overload narrows the type. The window half alone has: Popover, Dialog, Tabs, Menu, Layout, Links, Commands, Diff, Browser, Composer, Office, Images, Video, Audio, Embeds, Windows, Timeline, Comments. */
+    /** Returns a host service by name; each overload narrows the type. The window half alone has: Popover, Dialog, Tabs, Menu, Layout, Links, Commands, Diff, Browser, Composer, Office, Images, Video, Audio, Embeds, Windows, Timeline, Comments, PanelQuotes. */
     GetService(name: "Terminal"): TerminalService;
-    /** Returns a host service by name; each overload narrows the type. The window half alone has: Popover, Dialog, Tabs, Menu, Layout, Links, Commands, Diff, Browser, Composer, Office, Images, Video, Audio, Embeds, Windows, Timeline, Comments. */
+    /** Returns a host service by name; each overload narrows the type. The window half alone has: Popover, Dialog, Tabs, Menu, Layout, Links, Commands, Diff, Browser, Composer, Office, Images, Video, Audio, Embeds, Windows, Timeline, Comments, PanelQuotes. */
     GetService(name: "Updater"): UpdaterService;
-    /** Returns a host service by name; each overload narrows the type. The window half alone has: Popover, Dialog, Tabs, Menu, Layout, Links, Commands, Diff, Browser, Composer, Office, Images, Video, Audio, Embeds, Windows, Timeline, Comments. */
+    /** Returns a host service by name; each overload narrows the type. The window half alone has: Popover, Dialog, Tabs, Menu, Layout, Links, Commands, Diff, Browser, Composer, Office, Images, Video, Audio, Embeds, Windows, Timeline, Comments, PanelQuotes. */
     GetService(name: "Diagnostics"): DiagnosticsService;
-    /** Returns a host service by name; each overload narrows the type. The window half alone has: Popover, Dialog, Tabs, Menu, Layout, Links, Commands, Diff, Browser, Composer, Office, Images, Video, Audio, Embeds, Windows, Timeline, Comments. */
+    /** Returns a host service by name; each overload narrows the type. The window half alone has: Popover, Dialog, Tabs, Menu, Layout, Links, Commands, Diff, Browser, Composer, Office, Images, Video, Audio, Embeds, Windows, Timeline, Comments, PanelQuotes. */
     GetService(name: "Power"): PowerService;
-    /** Returns a host service by name; each overload narrows the type. The window half alone has: Popover, Dialog, Tabs, Menu, Layout, Links, Commands, Diff, Browser, Composer, Office, Images, Video, Audio, Embeds, Windows, Timeline, Comments. */
+    /** Returns a host service by name; each overload narrows the type. The window half alone has: Popover, Dialog, Tabs, Menu, Layout, Links, Commands, Diff, Browser, Composer, Office, Images, Video, Audio, Embeds, Windows, Timeline, Comments, PanelQuotes. */
     GetService(name: "Qr"): QrService;
-    /** Returns a host service by name; each overload narrows the type. The window half alone has: Popover, Dialog, Tabs, Menu, Layout, Links, Commands, Diff, Browser, Composer, Office, Images, Video, Audio, Embeds, Windows, Timeline, Comments. */
+    /** Returns a host service by name; each overload narrows the type. The window half alone has: Popover, Dialog, Tabs, Menu, Layout, Links, Commands, Diff, Browser, Composer, Office, Images, Video, Audio, Embeds, Windows, Timeline, Comments, PanelQuotes. */
     GetService(name: "Askpass"): AskpassService;
-    /** Returns a host service by name; each overload narrows the type. The window half alone has: Popover, Dialog, Tabs, Menu, Layout, Links, Commands, Diff, Browser, Composer, Office, Images, Video, Audio, Embeds, Windows, Timeline, Comments. */
+    /** Returns a host service by name; each overload narrows the type. The window half alone has: Popover, Dialog, Tabs, Menu, Layout, Links, Commands, Diff, Browser, Composer, Office, Images, Video, Audio, Embeds, Windows, Timeline, Comments, PanelQuotes. */
     GetService(name: "I18n"): I18nService;
     /**
-     * Returns a host service by name; each overload narrows the type. The window half alone has: Popover, Dialog, Tabs, Menu, Layout, Links, Commands, Diff, Browser, Composer, Office, Images, Video, Audio, Embeds, Windows, Timeline, Comments.
+     * Returns a host service by name; each overload narrows the type. The window half alone has: Popover, Dialog, Tabs, Menu, Layout, Links, Commands, Diff, Browser, Composer, Office, Images, Video, Audio, Embeds, Windows, Timeline, Comments, PanelQuotes.
      * @since 1.14
      */
     GetService(name: "WebSocket"): WebSocketService;
     /**
-     * Returns a host service by name; each overload narrows the type. The window half alone has: Popover, Dialog, Tabs, Menu, Layout, Links, Commands, Diff, Browser, Composer, Office, Images, Video, Audio, Embeds, Windows, Timeline, Comments.
+     * Returns a host service by name; each overload narrows the type. The window half alone has: Popover, Dialog, Tabs, Menu, Layout, Links, Commands, Diff, Browser, Composer, Office, Images, Video, Audio, Embeds, Windows, Timeline, Comments, PanelQuotes.
      * @since 1.14
      */
     GetService(name: "Plugins"): PluginsService;
     /**
-     * Returns a host service by name; each overload narrows the type. The window half alone has: Popover, Dialog, Tabs, Menu, Layout, Links, Commands, Diff, Browser, Composer, Office, Images, Video, Audio, Embeds, Windows, Timeline, Comments.
+     * Returns a host service by name; each overload narrows the type. The window half alone has: Popover, Dialog, Tabs, Menu, Layout, Links, Commands, Diff, Browser, Composer, Office, Images, Video, Audio, Embeds, Windows, Timeline, Comments, PanelQuotes.
      * @since 1.15
      */
     GetService(name: "Secrets"): SecretsService;
@@ -11573,6 +11785,16 @@ interface UiLibrary {
     code(props: UiCodeProps): UiNode;
     /** Markdown, as the timeline draws a reply. Native: the host renders it. */
     markdown(props: UiMarkdownProps): UiNode;
+    /**
+     * The host-rendered quote cards waiting in a plugin panel's composer.
+     * @since 1.23
+     */
+    quoteCards(props: UiQuoteCardsProps): UiNode;
+    /**
+     * The host-rendered quote cards a sent plugin panel message carried.
+     * @since 1.23
+     */
+    sentQuoteCards(props: UiSentQuoteCardsProps): UiNode;
     /** A long list that builds only its visible rows. Native: the host renders it. */
     virtualList(props: UiVirtualListProps): UiNode;
     /** A terminal. Native: the host renders it. */
@@ -11777,6 +11999,8 @@ declare namespace JSX {
         splitPane: UiSplitPaneProps & { children?: Child };
         code: Omit<UiCodeProps, "content"> & { content?: string; children?: TextChild };
         markdown: UiMarkdownProps;
+        quoteCards: UiQuoteCardsProps;
+        sentQuoteCards: UiSentQuoteCardsProps;
         virtualList: UiVirtualListProps;
         terminalSurface: UiTerminalSurfaceProps;
         terminalTabLabel: UiTerminalTabLabelProps;
@@ -11860,6 +12084,8 @@ declare module "@opencode/ui" {
         type SplitPaneProps = UiSplitPaneProps;
         type CodeProps = UiCodeProps;
         type MarkdownProps = UiMarkdownProps;
+        type QuoteCardsProps = UiQuoteCardsProps;
+        type SentQuoteCardsProps = UiSentQuoteCardsProps;
         type VirtualListProps = UiVirtualListProps;
         type TerminalSurfaceProps = UiTerminalSurfaceProps;
         type TerminalTabLabelProps = UiTerminalTabLabelProps;
@@ -11934,6 +12160,8 @@ declare module "@rune/ui" {
         type SplitPaneProps = UiSplitPaneProps;
         type CodeProps = UiCodeProps;
         type MarkdownProps = UiMarkdownProps;
+        type QuoteCardsProps = UiQuoteCardsProps;
+        type SentQuoteCardsProps = UiSentQuoteCardsProps;
         type VirtualListProps = UiVirtualListProps;
         type TerminalSurfaceProps = UiTerminalSurfaceProps;
         type TerminalTabLabelProps = UiTerminalTabLabelProps;

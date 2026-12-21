@@ -6,9 +6,9 @@ use rune::{Color, El, Icon, Spring, TextEdit, TextStyle, Tx, col, el, icon, row,
 use rune_theme_opencode::icons as ic;
 use session_view::palette::{Elevate as _, Pal, kit};
 
-use super::super::QuoteHost;
+use super::super::{QuoteHost, QuoteTarget};
 use super::super::comment::{FieldEvent, Mention};
-use super::{delivery, neutral_lift, saved};
+use super::{EditorKeys, delivery, neutral_lift, saved};
 
 /// The alert under a failed send: 12 on the 16 pt compact line.
 const ALERT: TextStyle = TextStyle::new(12.0, 440.0).lh(16.0);
@@ -23,14 +23,14 @@ pub static CHECK: Icon = Icon {
 };
 
 /// 2 pt `p.layer3` vertical quote/selector preview rule beside `body`.
-pub fn preview_bar(p: &Pal, key: &'static str, body: El) -> El {
+pub fn preview_bar(p: &Pal, key: &str, body: El) -> El {
     row().key(key).w_full().child(el().key("rule").w(2.0).h_full().fill(p.layer3)).child(body)
 }
 
 /// Shared compact comment text field styled for floating quote and browser comment editors.
 #[allow(clippy::too_many_arguments)]
 pub fn compact_input_field(
-    draft: &TextEdit, style: TextStyle, key: &'static str, label: &'static str, placeholder: &'static str, min_h: f32, spellcheck: bool, p: &Pal,
+    draft: &TextEdit, style: TextStyle, key: &str, label: &'static str, placeholder: &'static str, min_h: f32, spellcheck: bool, p: &Pal,
 ) -> El {
     session_view::style::field(draft, style)
         .key(key).label_static(label).color(p.text).w_full().min_h(min_h)
@@ -40,22 +40,22 @@ pub fn compact_input_field(
 }
 
 /// Growing scroller (`min_h..160 pt`) wrapping a compact comment text field (`line-comment.css:209-219`).
-pub fn compact_field_scroller<H: 'static>(p: &Pal, key: &'static str, min_h: f32, stable_gutter: bool, field: El) -> El {
+pub fn compact_field_scroller<H: 'static>(p: &Pal, key: &str, min_h: f32, stable_gutter: bool, field: El) -> El {
     let sc = session_view::scroller::scroller(key);
     let sc = if stable_gutter { sc.stable_gutter() } else { sc };
     sc.build::<H>(p, col().w_full().min_h(min_h).max_h(160.0), field)
 }
 
-pub(super) fn alert_shell(p: &Pal, failed: bool) -> Option<El> {
+pub(super) fn alert_shell(p: &Pal, keys: &EditorKeys, failed: bool) -> Option<El> {
     failed.then(|| {
-        row().key("quote-comment-failed").role("alert").w_full().px(12.0).pb(12.0)
+        row().key(keys.key("quote-comment-failed")).role("alert").w_full().px(12.0).pb(12.0)
             .child(text(opencode_i18n::t!("session.quote.sendFailed")).font(ALERT).color(p.text).wrap())
     })
 }
 
 /// Configuration for [`compact_action_shell`] (20×20 check/arrow/loader button + 2-row tooltip).
 pub struct CompactAction<'a> {
-    pub key: &'static str,
+    pub key: &'a str,
     pub empty: bool,
     pub alternate: bool,
     pub sending: bool,
@@ -94,20 +94,22 @@ pub fn compact_action_shell(p: &Pal, cfg: CompactAction<'_>) -> (El, bool) {
     if disabled { (b.opacity(if cfg.sending { 1.0 } else { 0.5 }).focusable(false), false) } else { (b, true) }
 }
 
-pub(super) fn action_shell(host: &dyn QuoteHost, p: &Pal, empty: bool, alternate: bool, sending: bool, key: u64) -> (El, bool) {
-    let primary_label = if !saved(host, key).trim().is_empty() {
+pub(super) fn action_shell(
+    host: &dyn QuoteHost, target: &QuoteTarget, p: &Pal, empty: bool, alternate: bool, sending: bool, key: u64, keys: &EditorKeys,
+) -> (El, bool) {
+    let primary_label = if !saved(host, target, key).trim().is_empty() {
         opencode_i18n::t!("common.save")
     } else if !empty {
         opencode_i18n::t!("session.quote.addComment")
     } else {
         opencode_i18n::t!("session.quote.done")
     };
+    let submit_key = keys.key("quote-comment-submit");
     compact_action_shell(p, CompactAction {
-        key: "quote-comment-submit", empty, alternate, sending, available: host.can_send_quote(),
-        primary_label, alt_label: delivery(host), alt_keys: [opencode_i18n::t!("common.key.ctrl").to_owned(), "⏎".to_owned()],
+        key: &submit_key, empty, alternate, sending, available: host.can_send_quote_for(target),
+        primary_label, alt_label: delivery(host, target), alt_keys: [opencode_i18n::t!("common.key.ctrl").to_owned(), "?".to_owned()],
     })
 }
-
 fn mention_row_shell(p: &Pal, i: usize, path: &str, active: bool) -> El {
     let (dir, name) = match path.strip_suffix('/') {
         Some(_) => (path, ""),

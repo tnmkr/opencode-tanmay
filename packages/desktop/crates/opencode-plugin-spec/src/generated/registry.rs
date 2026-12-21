@@ -4,9 +4,9 @@
 use crate::{Half, string_enum};
 
 /// The contract version this crate describes.
-pub const CONTRACT: &str = "1.22";
+pub const CONTRACT: &str = "1.23";
 pub const CONTRACT_MAJOR: u16 = 1;
-pub const CONTRACT_MINOR: u16 = 22;
+pub const CONTRACT_MINOR: u16 = 23;
 
 string_enum! {
     /// A contribution kind, by its contract name.
@@ -216,6 +216,8 @@ string_enum! {
         Timeline = "Timeline",
         /// Inline draft line comments unified with the host's code and diff comment store.
         Comments = "Comments",
+        /// Host-rendered quote toolbar, comment editor and cards for a plugin panel's own draft (for example a `/btw` sidechat).
+        PanelQuotes = "PanelQuotes",
         /// OS-backed encrypted secret storage (macOS Keychain, Windows Credential Manager, Linux Secret Service), namespaced per plugin (`opencode.plugin.<id>`) at the API boundary. Fail-closed: never falls back to plaintext files. Keys must match `[A-Za-z0-9._-]` (1..128 bytes, no leading `-`), and values are capped uniformly at 2560 bytes.
         Secrets = "Secrets",
     }
@@ -267,6 +269,7 @@ impl ServiceName {
             Self::Windows => &[Half::Window],
             Self::Timeline => &[Half::Window],
             Self::Comments => &[Half::Window],
+            Self::PanelQuotes => &[Half::Window],
             Self::Secrets => &[Half::Window, Half::App],
         }
     }
@@ -316,6 +319,7 @@ impl ServiceName {
             Self::Windows => &["Open", "Close", "IsOpen", "SetTitle", "SetAlwaysOnTop", "Focus", "List", "Changed"],
             Self::Timeline => &["Turns", "ActiveMessage", "ScrollToMessage", "Changed", "ActiveMessageChanged"],
             Self::Comments => &["List", "Add", "Update", "Remove", "Focused", "SetFocused", "Changed"],
+            Self::PanelQuotes => &["Register", "Remove", "SetBusy", "List", "Revision", "Drain", "TakeSend", "SendRequested"],
             Self::Secrets => &["Available", "GetAsync", "SetAsync", "DeleteAsync"],
         }
     }

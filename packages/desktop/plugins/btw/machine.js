@@ -24,6 +24,12 @@ function trim(s) {
     return (s || "").trim();
 }
 
+function quoteList(list) {
+    return Array.isArray(list)
+        ? list.map((q) => ({ text: String((q && q.text) || ""), comment: String((q && q.comment) || "") }))
+        : [];
+}
+
 function turn(t) {
     const out = {
         question: t.question || "",
@@ -31,6 +37,12 @@ function turn(t) {
         agent: t.agent,
         model: t.model,
     };
+    if (typeof t.display === "string") {
+        out.display = t.display;
+    }
+    if (Array.isArray(t.quotes)) {
+        out.quotes = quoteList(t.quotes);
+    }
     if (t.answer != null) {
         out.answer = t.answer;
     }
@@ -103,6 +115,8 @@ machine.step = function (state, event) {
         const info = { ...event.info, question };
         const first = {
             question,
+            display: typeof info.display === "string" ? info.display : question,
+            quotes: quoteList(info.quotes),
             created: info.created,
             agent: info.agent,
             model: info.model,
@@ -137,6 +151,8 @@ machine.step = function (state, event) {
         const previous = base.turns[base.turns.length - 1];
         const next = {
             question,
+            display: typeof event.display === "string" ? event.display : question,
+            quotes: quoteList(event.quotes),
             created,
             agent: event.agent != null && event.agent !== "" ? event.agent : previous && previous.agent,
             model: event.model != null ? event.model : previous && previous.model,

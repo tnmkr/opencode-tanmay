@@ -354,6 +354,7 @@ impl Feature<App> for AnnotationsFeature {
     fn register(&self, builder: &mut KernelBuilder<App>) {
         builder
             .register_slot(&crate::quote::QUOTE)
+            .register_slot(&crate::quote::PANEL_QUOTES)
             .register_slot(&LINE_COMMENTS);
         builder.register_overlay(
             opencode_kernel::OverlayRegistration::<App>::new("overlay.quote_editor")

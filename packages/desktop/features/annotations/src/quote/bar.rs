@@ -1,10 +1,12 @@
 //! The floating Quote button over a settled timeline selection, and the bar a terminal shares.
 
+use std::hash::{DefaultHasher, Hash, Hasher};
+
 use rune::{Cx, El, TextStyle, Transition, Tx, icon, row, text};
 use session_view::composer::composer_fill;
 use session_view::palette::{Elevate as _, Pal};
 
-use super::{OUTLINE_QUOTE, QuoteHost, add, comment};
+use super::{OUTLINE_QUOTE, QuoteHost, QuoteTarget, add_for, comment};
 
 /// A selection under this many lines (and a half) is short: the button goes above it.
 const SHORT_LINES: f32 = 3.0;
@@ -30,8 +32,8 @@ struct ToolbarPlacement {
     truncated: bool,
 }
 
-fn place_toolbar(host: &dyn QuoteHost, m: ToolbarMeasure) -> Option<ToolbarPlacement> {
-    let q = host.quotes();
+fn place_toolbar(host: &dyn QuoteHost, target: &QuoteTarget, m: ToolbarMeasure) -> Option<ToolbarPlacement> {
+    let q = host.quotes_for(target);
     let offer = q.offer()?;
     let [ox, oy] = m.origin;
     let shell = |r: [f32; 4]| [r[0] - ox, r[1] - oy, r[2], r[3]];
@@ -67,7 +69,9 @@ fn place_toolbar(host: &dyn QuoteHost, m: ToolbarMeasure) -> Option<ToolbarPlace
         let rel_rects = rects.iter().map(|r| [r[0] - origin[0], r[1] - origin[1], r[2], r[3]]).collect();
         let bounds = match &offer.origin {
             super::Origin::Timeline => comment::Bounds::Timeline(offer.session.clone()),
-            super::Origin::MarkdownFile { scroll_key, .. } => comment::Bounds::Element(scroll_key.clone()),
+            super::Origin::MarkdownFile { scroll_key, .. } | super::Origin::PluginMarkdown { scroll_key, .. } => {
+                comment::Bounds::Element(scroll_key.clone())
+            }
         };
         *q.placed.borrow_mut() = Some(comment::Anchor {
             bounds,
@@ -90,7 +94,11 @@ fn place_toolbar(host: &dyn QuoteHost, m: ToolbarMeasure) -> Option<ToolbarPlace
 /// The floating Quote button, over the settled selection: above a short or backward one, else
 /// under it, whichever fits in the timeline's viewport, centred on its visible lines.
 pub fn toolbar<H: QuoteHost + 'static>(s: &H, p: &Pal, cx: &mut Cx<H>) -> Option<El> {
-    let offer = s.quotes().offer()?;
+    toolbar_for(s, &QuoteTarget::Composer, p, cx)
+}
+
+pub fn toolbar_for<H: QuoteHost + 'static>(s: &H, target: &QuoteTarget, p: &Pal, cx: &mut Cx<H>) -> Option<El> {
+    let offer = s.quotes_for(target).offer()?;
     // Rune reads rects in layout points, before the zoomed shell's `El::scale`, and the shell
     // sits centred in the window-sized root: take off its corner to get the shell's points.
     let origin = cx.layout_with("zoomed", |r| [r[0], r[1]]).unwrap_or([0.0, 0.0]);
@@ -99,28 +107,34 @@ pub fn toolbar<H: QuoteHost + 'static>(s: &H, p: &Pal, cx: &mut Cx<H>) -> Option
     let rects = cx.selection_rects();
     let view = match &offer.origin {
         super::Origin::Timeline => cx.window_layout(&format!("scroll-{}", offer.session))?,
-        super::Origin::MarkdownFile { scroll_key, .. } => cx.window_layout(scroll_key)?,
+        super::Origin::MarkdownFile { scroll_key, .. } | super::Origin::PluginMarkdown { scroll_key, .. } => {
+            cx.window_layout(scroll_key)?
+        }
     };
     // Its own size, from the last layout. Unmeasured, it lays out unseen in the same pass the
     // selection's boxes first arrive in, so the next pass has both.
-    let size = cx.layout_size("quote-toolbar").map(|[w, h]| (w, h));
+    let size = cx.layout_size(&toolbar_key(target)).map(|[w, h]| (w, h));
     // Prefer the first logical row's key, falling back to any mounted endpoint/mark key when the
     // start of a multi-viewport virtualized selection scrolled offscreen before release.
-    let (first_path, first_origin) = s
-        .quotes()
-        .selection
-        .as_ref()
-        .and_then(|h| {
-            h.ident
-                .iter()
-                .map(|(p, _)| p.as_str())
-                .chain(h.source.iter().map(rune::TextMark::path))
-                .filter_map(|p| anchor_key(p, &offer.session, &offer.origin))
-                .find_map(|key| cx.window_layout(&key).map(|origin| (key, origin)))
-        })
-        .unzip();
+    let (first_path, first_origin) = match &offer.origin {
+        super::Origin::PluginMarkdown { owner, .. } => (cx.window_layout(owner).map(|origin| (owner.clone(), origin))).unzip(),
+        _ => s
+            .quotes_for(target)
+            .selection
+            .as_ref()
+            .and_then(|h| {
+                h.ident
+                    .iter()
+                    .map(|(p, _)| p.as_str())
+                    .chain(h.source.iter().map(rune::TextMark::path))
+                    .filter_map(|p| anchor_key(p, &offer.session, &offer.origin))
+                    .find_map(|key| cx.window_layout(&key).map(|origin| (key, origin)))
+            })
+            .unzip(),
+    };
     let placed = place_toolbar(
         s,
+        target,
         ToolbarMeasure {
             origin,
             rects,
@@ -131,13 +145,25 @@ pub fn toolbar<H: QuoteHost + 'static>(s: &H, p: &Pal, cx: &mut Cx<H>) -> Option
             hover_none: cx.hover_none(),
         },
     )?;
+    let t_add = target.clone();
     Some(
-        bar_with::<H>(p, placed.truncated, |s: &mut H, tx: &mut Tx| add(s, !tx.mods().alt, tx))
+        bar_with_for::<H>(p, target, placed.truncated, move |s: &mut H, tx: &mut Tx| add_for(s, &t_add, !tx.mods().alt, tx))
             .absolute(placed.x, placed.y)
             .unmirrored()
             .paint_contained_self()
             .opacity(placed.opacity),
     )
+}
+
+fn toolbar_key(target: &QuoteTarget) -> String {
+    match target {
+        QuoteTarget::Composer => "quote-toolbar".to_owned(),
+        QuoteTarget::Panel(key) => {
+            let mut h = DefaultHasher::new();
+            key.hash(&mut h);
+            format!("panel-quote-{:x}-quote-toolbar", h.finish())
+        }
+    }
 }
 
 /// The element the quoted lines are measured from, which moves with them: the timeline row the
@@ -161,9 +187,9 @@ fn anchor_key(path: &str, session: &str, origin: &super::Origin) -> Option<Strin
     })
 }
 
-fn bar_button_shell(p: &Pal) -> El {
+fn bar_button_shell(p: &Pal, prefix: &str) -> El {
     row()
-        .key("quote-add")
+        .key(format!("{prefix}quote-add"))
         .role("button")
         .label_static(opencode_i18n::t!("session.quote.add"))
         .help(opencode_i18n::t!("session.quote.addWithoutComment"))
@@ -177,9 +203,9 @@ fn bar_button_shell(p: &Pal) -> El {
         .child(text(opencode_i18n::t!("session.quote.add")).font(BUTTON).color(p.text))
 }
 
-fn bar_frame_shell(p: &Pal, truncated: bool, button: El) -> El {
+fn bar_frame_shell(p: &Pal, prefix: &str, truncated: bool, button: El) -> El {
     row()
-        .key("quote-toolbar")
+        .key(format!("{prefix}quote-toolbar"))
         .role("toolbar")
         .label_static(opencode_i18n::t!("session.quote.actions"))
         .padding(2.0)
@@ -201,11 +227,27 @@ fn bar_frame_shell(p: &Pal, truncated: bool, button: El) -> El {
 
 /// The Quote toolbar with `on` as its button's press: the timeline's, or a terminal's.
 pub fn bar_with<S: 'static>(p: &Pal, truncated: bool, on: impl Fn(&mut S, &mut Tx) + 'static) -> El {
-    let mut button = bar_button_shell(p);
+    bar_with_prefix(p, "", truncated, on)
+}
+
+pub fn bar_with_for<S: 'static>(p: &Pal, target: &QuoteTarget, truncated: bool, on: impl Fn(&mut S, &mut Tx) + 'static) -> El {
+    let prefix = match target {
+        QuoteTarget::Composer => String::new(),
+        QuoteTarget::Panel(key) => {
+            let mut h = DefaultHasher::new();
+            key.hash(&mut h);
+            format!("panel-quote-{:x}-", h.finish())
+        }
+    };
+    bar_with_prefix(p, &prefix, truncated, on)
+}
+
+fn bar_with_prefix<S: 'static>(p: &Pal, prefix: &str, truncated: bool, on: impl Fn(&mut S, &mut Tx) + 'static) -> El {
+    let mut button = bar_button_shell(p, prefix);
     button = if truncated {
         button.opacity(0.5)
     } else {
         button.hover(p.hover).press(p.pressed).on_press(on)
     };
-    bar_frame_shell(p, truncated, button)
+    bar_frame_shell(p, prefix, truncated, button)
 }

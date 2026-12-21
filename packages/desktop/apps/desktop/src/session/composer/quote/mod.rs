@@ -7,13 +7,203 @@ mod card_stories;
 #[cfg(all(not(target_arch = "wasm32"), feature = "stories"))]
 mod stories;
 
+use std::collections::HashMap;
+
 use opencode_kit::client::Server;
+use opencode_kit::model::PromptComment;
 use rune::Tx;
 use rune_knobs::Knobs;
 
 use crate::{App, Route, Source};
 
 pub(crate) static QUOTE: opencode_kernel::Slot<Quotes> = opencode_kernel::Slot::new();
+
+/// One quote shown in a plugin panel's composer (for example `/btw`).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct PanelQuoteItem {
+    pub text: String,
+    pub comment: String,
+}
+
+pub(crate) struct PanelQuoteEntry {
+    pub plugin: String,
+    pub session: String,
+    pub tab_key: String,
+    pub busy: bool,
+    pub quotes: Quotes,
+    pub pending_send: Vec<PanelQuoteItem>,
+}
+
+impl Default for PanelQuoteEntry {
+    fn default() -> Self {
+        Self {
+            plugin: String::new(),
+            session: String::new(),
+            tab_key: String::new(),
+            busy: false,
+            quotes: Quotes::default(),
+            pending_send: Vec::new(),
+        }
+    }
+}
+
+#[derive(Default)]
+pub(crate) struct PanelQuotes {
+    pub entries: HashMap<String, PanelQuoteEntry>,
+    fallback: Quotes,
+}
+
+impl PanelQuotes {
+    fn get(&self, target: &str) -> &Quotes {
+        self.entries.get(target).map_or(&self.fallback, |entry| &entry.quotes)
+    }
+
+    fn get_mut(&mut self, target: &str) -> &mut Quotes {
+        &mut self.entries.entry(target.to_owned()).or_default().quotes
+    }
+}
+
+pub(crate) static PANEL_QUOTES: opencode_kernel::Slot<PanelQuotes> = opencode_kernel::Slot::new();
+
+pub(crate) fn panel_register(app: &mut App, target: &str, plugin: &str, session: &str, tab_key: &str) {
+    let waker = app.plugins.waker.clone();
+    {
+        let slot = app.kernel.slots.get_mut(&PANEL_QUOTES);
+        let entry = slot.entries.entry(target.to_owned()).or_default();
+        if entry.plugin != plugin || entry.session != session || entry.tab_key != tab_key {
+            // A different tab/session took this key: start clean.
+            if !entry.plugin.is_empty() && (entry.plugin != plugin || entry.session != session || entry.tab_key != tab_key) {
+                entry.quotes = Quotes::default();
+                entry.pending_send.clear();
+                entry.busy = false;
+            }
+            entry.plugin = plugin.to_owned();
+            entry.session = session.to_owned();
+            entry.tab_key = tab_key.to_owned();
+        }
+    }
+    if let Some(waker) = waker {
+        crate::quote::setup_for(app, &QuoteTarget::Panel(target.to_owned()), waker);
+    }
+}
+
+pub(crate) fn panel_remove(app: &mut App, target: &str) {
+    app.kernel.slots.get_mut(&PANEL_QUOTES).entries.remove(target);
+}
+
+pub(crate) fn panel_clear_plugin(app: &mut App, plugin: &str) {
+    app.kernel.slots.get_mut(&PANEL_QUOTES).entries.retain(|_, entry| entry.plugin != plugin);
+}
+
+pub(crate) fn panel_set_busy(app: &mut App, target: &str, busy: bool) {
+    if let Some(entry) = app.kernel.slots.get_mut(&PANEL_QUOTES).entries.get_mut(target) {
+        entry.busy = busy;
+    }
+}
+
+pub(crate) fn panel_target_session(app: &App, target: &str) -> Option<String> {
+    app.kernel.slots.get(&PANEL_QUOTES).entries.get(target).map(|entry| entry.session.clone())
+}
+
+pub(crate) fn panel_targets(app: &App) -> Vec<String> {
+    app.kernel.slots.get(&PANEL_QUOTES).entries.keys().cloned().collect()
+}
+
+pub(crate) fn panel_quotes_version(app: &App, target: &str) -> u64 {
+    use std::hash::{DefaultHasher, Hash, Hasher};
+    let mut h = DefaultHasher::new();
+    let Some(entry) = app.kernel.slots.get(&PANEL_QUOTES).entries.get(target) else {
+        return 0;
+    };
+    entry.busy.hash(&mut h);
+    entry.quotes.revision().hash(&mut h);
+    for item in &entry.quotes.items {
+        if let Some(q) = item.quote() {
+            q.text.hash(&mut h);
+            q.comment.hash(&mut h);
+        }
+    }
+    h.finish()
+}
+
+fn quote_items(comments: Vec<PromptComment>) -> Vec<PanelQuoteItem> {
+    comments
+        .into_iter()
+        .filter_map(|c| c.quote().cloned())
+        .map(|q| PanelQuoteItem { text: q.text, comment: q.comment.unwrap_or_default() })
+        .collect()
+}
+
+pub(crate) fn panel_quotes_list(app: &App, target: &str) -> Vec<PanelQuoteItem> {
+    let Some(entry) = app.kernel.slots.get(&PANEL_QUOTES).entries.get(target) else {
+        return Vec::new();
+    };
+    entry
+        .quotes
+        .items
+        .iter()
+        .filter_map(|item| item.quote().map(|q| PanelQuoteItem { text: q.text.clone(), comment: q.comment.clone().unwrap_or_default() }))
+        .collect()
+}
+
+/// The pending quotes including a comment still typed in the open editor, for a send.
+pub(crate) fn panel_quotes_snapshot(app: &App, target: &str) -> Vec<PanelQuoteItem> {
+    let Some(entry) = app.kernel.slots.get(&PANEL_QUOTES).entries.get(target) else {
+        return Vec::new();
+    };
+    quote_items(entry.quotes.quotes())
+}
+
+pub(crate) fn panel_drain(app: &mut App, target: &str, tx: &mut Tx) {
+    let slot = app.kernel.slots.get_mut(&PANEL_QUOTES);
+    let Some(entry) = slot.entries.get_mut(target) else { return };
+    entry.quotes.take();
+    entry.quotes.keep_typed();
+    tx.instant();
+}
+
+pub(crate) fn panel_pending_send(app: &App, target: &str) -> Vec<PanelQuoteItem> {
+    app.kernel.slots.get(&PANEL_QUOTES)
+        .entries
+        .get(target)
+        .map(|entry| entry.pending_send.clone())
+        .unwrap_or_default()
+}
+
+pub(crate) fn panel_take_send(app: &mut App, target: &str, tx: &mut Tx) {
+    if let Some(entry) = app.kernel.slots.get_mut(&PANEL_QUOTES).entries.get_mut(target) {
+        entry.pending_send.clear();
+        tx.instant();
+    }
+}
+
+pub(crate) fn panel_marks(app: &App) -> Vec<rune::TextMark> {
+    let targets = panel_targets(app);
+    let mut out = Vec::new();
+    for target in targets {
+        out.extend(crate::quote::marks_for(app, &QuoteTarget::Panel(target)));
+    }
+    out
+}
+
+/// Polls every sidechat quote target (selection settle, editor close/mention fetch).
+pub(crate) fn poll_panels(app: &mut App, now: f64, tx: &mut Tx) -> bool {
+    let targets = panel_targets(app);
+    let mut changed = false;
+    for target in targets {
+        let qt = QuoteTarget::Panel(target.clone());
+        if app.quote_session_for(&qt).is_none() {
+            // A hidden panel keeps its pending cards, but closes its floating editor and toolbar.
+            let has_editor = app.quotes_for(&qt).comment.key().is_some();
+            if has_editor {
+                crate::quote::editor::close_for(app, &qt, false);
+                changed = true;
+            }
+        }
+        changed |= crate::quote::poll_for(app, &qt, now, tx);
+    }
+    changed
+}
 
 /// Per-session expanded quote-card sets (`"Show more"` on sent prompts), isolated from global
 /// [`QUOTE`] composer edits so expanding quotes in Session B produces zero stamp changes in
@@ -192,6 +382,128 @@ impl QuoteHost for App {
             self.reveal_browser_note_href(href, tx);
         }
         let _ = (origin, href, tx);
+    }
+
+    fn quotes_for(&self, target: &QuoteTarget) -> &Quotes {
+        match target {
+            QuoteTarget::Composer => self.kernel.slots.get(&QUOTE),
+            QuoteTarget::Panel(key) => self.kernel.slots.get(&PANEL_QUOTES).get(key),
+        }
+    }
+
+    fn quotes_for_mut(&mut self, target: &QuoteTarget) -> &mut Quotes {
+        match target {
+            QuoteTarget::Composer => self.kernel.slots.get_mut(&QUOTE),
+            QuoteTarget::Panel(key) => self.kernel.slots.get_mut(&PANEL_QUOTES).get_mut(key),
+        }
+    }
+
+    fn quote_session_for(&self, target: &QuoteTarget) -> Option<&str> {
+        match target {
+            QuoteTarget::Composer => QuoteHost::quote_session(self),
+            QuoteTarget::Panel(key) => {
+                let entry = self.kernel.slots.get(&PANEL_QUOTES).entries.get(key)?;
+                let root = self.panel_root(&entry.session);
+                (self.panel_session_id() == Some(root)
+                    && crate::plugin_host::services::ui::panel_state(self, &entry.plugin, &entry.tab_key, &entry.session) == 3)
+                    .then_some(entry.session.as_str())
+            }
+        }
+    }
+
+    fn quote_session_busy_for(&self, target: &QuoteTarget) -> bool {
+        match target {
+            QuoteTarget::Composer => QuoteHost::quote_session_busy(self),
+            QuoteTarget::Panel(key) => self.kernel.slots.get(&PANEL_QUOTES).entries.get(key).is_some_and(|e| e.busy),
+        }
+    }
+
+    fn can_send_quote_for(&self, target: &QuoteTarget) -> bool {
+        match target {
+            QuoteTarget::Composer => QuoteHost::can_send_quote(self),
+            QuoteTarget::Panel(key) => {
+                self.kernel.slots.get(&PANEL_QUOTES).entries.get(key).is_some_and(|e| !e.busy)
+                    && self.quote_session_for(target).is_some()
+            }
+        }
+    }
+
+    fn send_quote_for(&mut self, target: &QuoteTarget, key: u64, from: Option<&str>, tx: &mut Tx) -> Option<Option<String>> {
+        match target {
+            QuoteTarget::Composer => QuoteHost::send_quote(self, key, from, tx),
+            QuoteTarget::Panel(target_key) => {
+                let plugin = {
+                    let slot = self.kernel.slots.get_mut(&PANEL_QUOTES);
+                    let entry = slot.entries.get_mut(target_key)?;
+                    let quote = entry.quotes.items.iter().find(|q| q.key == key)?.quote()?.clone();
+                    let item = PanelQuoteItem { text: quote.text, comment: quote.comment.unwrap_or_default() };
+                    entry.pending_send.clear();
+                    entry.pending_send.push(item);
+                    entry.plugin.clone()
+                };
+                let fired = self
+                    .plugins
+                    .list
+                    .iter()
+                    .position(|p| p.manifest.id == plugin && p.running())
+                    .is_some_and(|i| {
+                        crate::plugin_host::fire_named(
+                            self,
+                            i,
+                            "PanelQuotes.SendRequested",
+                            rune_psychoscript::Data::String(target_key.clone()),
+                        )
+                    });
+                if !fired {
+                    if let Some(entry) = self.kernel.slots.get_mut(&PANEL_QUOTES).entries.get_mut(target_key) {
+                        entry.pending_send.clear();
+                    }
+                    return None;
+                }
+                tx.instant();
+                Some(None)
+            }
+        }
+    }
+
+    fn quote_send_result_for(&self, target: &QuoteTarget, id: &str) -> Option<SendResult> {
+        match target {
+            QuoteTarget::Composer => QuoteHost::quote_send_result(self, id),
+            QuoteTarget::Panel(_) => None,
+        }
+    }
+
+    fn delete_failed_quote_prompt_for(&mut self, target: &QuoteTarget, id: &str) {
+        if target.is_composer() {
+            QuoteHost::delete_failed_quote_prompt(self, id);
+        }
+    }
+
+    fn auto_focus_composer_for(&self, target: &QuoteTarget, tx: &Tx) -> bool {
+        match target {
+            QuoteTarget::Composer => QuoteHost::auto_focus_composer(self, tx),
+            QuoteTarget::Panel(_) => false,
+        }
+    }
+
+    fn set_composer_focused_for(&mut self, target: &QuoteTarget, focused: bool) {
+        if target.is_composer() {
+            QuoteHost::set_composer_focused(self, focused);
+        }
+    }
+
+    fn plugin_quote_visible(&self, target: &QuoteTarget, session: &str, owner: &str, scroll_key: &str) -> bool {
+        let _ = (owner, scroll_key);
+        match target {
+            QuoteTarget::Composer => false,
+            QuoteTarget::Panel(key) => {
+                let Some(entry) = self.kernel.slots.get(&PANEL_QUOTES).entries.get(key) else { return false };
+                let root = self.panel_root(&entry.session);
+                entry.session == session
+                    && self.panel_session_id() == Some(root)
+                    && crate::plugin_host::services::ui::panel_state(self, &entry.plugin, &entry.tab_key, &entry.session) == 3
+            }
+        }
     }
 }
 

@@ -3,6 +3,9 @@
 // conversation, and shows it in a tab of its own. Each tab is a side chat: the question as a
 // prompt, Working while it runs, the answer as a reply, and a composer for follow-up questions.
 // Each tab's chat is kept in the session's store until the tab closes.
+//
+// Quotes inside an answer use the host's quote toolbar, comment editor and cards through the
+// `PanelQuotes` service, so they behave like main-chat quotes while staying local to this tab.
 
 const plugin = require("@opencode/plugin");
 const machine = require("./machine");
@@ -23,7 +26,7 @@ module.exports = plugin.defineWindow((ctx) => {
     const System = ctx.GetService("System");
     const Toast = ctx.GetService("Toast");
     const Store = ctx.GetService("Store");
-    const Popover = ctx.GetService("Popover");
+    const PanelQuotes = ctx.GetService("PanelQuotes");
     const chats = Store.SessionValue("chats", { chats: [] });
     const state = machine.new();
     // Window-half redraw signal: bumps only this plugin half's epoch without invalidating unrelated plugins.
@@ -35,23 +38,53 @@ module.exports = plugin.defineWindow((ctx) => {
     let counter = 0;
 
     // One composer editor shared by every side-chat tab; each tab keeps its own draft while
-    // another is focused. One comment editor edits the selected pending quote's comment.
+    // another is focused.
     const editor = ctx.CreateEditor("");
-    const commentEditor = ctx.CreateEditor("");
     const drafts = {};
     let activeDraft = null;
+    // Panel quote targets this window registered, keyed by target: `{ session, id, busy }`.
+    const targets = {};
 
     function draftKey(session, id) {
         return `${session}\n${id}`;
+    }
+
+    function targetKey(session, id) {
+        return `btw:${session}:${id}`;
+    }
+
+    function registerTarget(session, id) {
+        const target = targetKey(session, id);
+        if (targets[target] == null) {
+            targets[target] = { session, id, busy: false };
+            PanelQuotes.Register(target, session, "main", id);
+        }
+        return target;
+    }
+
+    function unregisterTarget(session, id) {
+        const target = targetKey(session, id);
+        delete targets[target];
+        PanelQuotes.Remove(target);
+    }
+
+    function setBusy(session, id, busy) {
+        const target = targetKey(session, id);
+        const info = targets[target];
+        if (info == null) {
+            return;
+        }
+        if (info.busy === busy) {
+            return;
+        }
+        info.busy = busy;
+        PanelQuotes.SetBusy(target, busy);
     }
 
     function activate(session, id) {
         const key = draftKey(session, id);
         if (activeDraft != null && activeDraft !== key) {
             drafts[activeDraft] = editor.Text();
-        }
-        if (editingQuote != null && editingQuote.key !== key) {
-            closeQuoteComment();
         }
         activeDraft = key;
         editor.SetText(drafts[key] ?? "");
@@ -63,123 +96,28 @@ module.exports = plugin.defineWindow((ctx) => {
         }
     });
 
-    // Quotes selected inside a side-chat answer wait above its composer until sent, each with an
-    // optional comment.
-    const pendingQuotes = {};
-    let quoteSeq = 0;
-    let editingQuote = null;
-
-    function quotesFor(session, id) {
-        return pendingQuotes[draftKey(session, id)] || [];
-    }
-
-    function quoteCommentOpen() {
-        return Popover.IsOpen("quote-comment");
-    }
-
-    function quoteEditing(session, id, quoteId) {
-        return (
-            editingQuote != null &&
-            editingQuote.key === draftKey(session, id) &&
-            editingQuote.quoteId === quoteId &&
-            quoteCommentOpen()
-        );
-    }
-
-    function editingQuoteFor(session, id) {
-        return editingQuote != null && editingQuote.key === draftKey(session, id) && quoteCommentOpen()
-            ? editingQuote.quoteId
-            : null;
-    }
-
-    function closeQuoteComment() {
-        if (editingQuote == null && !quoteCommentOpen()) {
-            return;
-        }
-        editingQuote = null;
-        commentEditor.Blur();
-        Popover.Close();
-        refresh();
-    }
-
-    function toggleQuoteComment(session, id, quoteId, anchorKey) {
-        if (quoteEditing(session, id, quoteId)) {
-            closeQuoteComment();
-            return;
-        }
-        const quote = quotesFor(session, id).find((q) => q.id === quoteId);
-        if (quote == null) {
-            return;
-        }
-        editingQuote = { key: draftKey(session, id), quoteId };
-        commentEditor.SetText(quote.comment || "");
-        refresh();
-        const anchor = anchorKey || `btw-quote-${quoteId}`;
-        Popover.Open({
-            id: "quote-comment",
-            anchorKey: anchor,
-            side: anchor === "plugin-quote-anchor" ? "bottom" : "top",
-            align: anchor === "plugin-quote-anchor" ? "center" : "start",
-            gap: 8,
-            data: { session, id, quoteId },
-        });
-        commentEditor.Focus();
-    }
-
-    commentEditor.Changed.Connect((text) => {
-        if (editingQuote == null) {
-            return;
-        }
-        const list = pendingQuotes[editingQuote.key];
-        if (!list) {
-            return;
-        }
-        const quote = list.find((q) => q.id === editingQuote.quoteId);
-        if (quote != null) {
-            quote.comment = text;
-        }
-    });
-
     function quoteBlock(text) {
-        return text
+        return (text || "")
             .split("\n")
             .map((line) => (line === "" ? ">" : `> ${line}`))
             .join("\n");
     }
 
-    function addQuote(session, id, text) {
-        const quote = (text || "").trim();
-        if (quote === "") {
-            return;
-        }
-        const key = draftKey(session, id);
-        quoteSeq += 1;
-        const quoteId = quoteSeq;
-        pendingQuotes[key] = (pendingQuotes[key] || []).concat([{ id: quoteId, text: quote, comment: "" }]);
-        activate(session, id);
-        refresh();
-        toggleQuoteComment(session, id, quoteId, "plugin-quote-anchor");
+    function quotePrompt(quote) {
+        const block = quoteBlock(quote.text);
+        const comment = (quote.comment || "").trim();
+        return comment === "" ? block : `${block}\n\n${comment}`;
     }
 
-    function removeQuote(session, id, quoteId) {
-        const key = draftKey(session, id);
-        const list = pendingQuotes[key];
-        if (!list) {
-            return;
+    function buildQuestion(text, quotes) {
+        const parts = [];
+        if (text !== "") {
+            parts.push(text);
         }
-        const next = list.filter((q) => q.id !== quoteId);
-        if (next.length === 0) {
-            delete pendingQuotes[key];
-        } else {
-            pendingQuotes[key] = next;
+        for (const quote of quotes || []) {
+            parts.push(quotePrompt(quote));
         }
-        if (editingQuote != null && editingQuote.key === key && editingQuote.quoteId === quoteId) {
-            editingQuote = null;
-            commentEditor.SetText("");
-            commentEditor.Blur();
-            Popover.Close();
-        }
-        refresh();
+        return parts.join("\n\n");
     }
 
     function sessionChoice(sessionId) {
@@ -295,8 +233,10 @@ module.exports = plugin.defineWindow((ctx) => {
                     }
                 });
             } else if (effect.type === "open-tab") {
+                registerTarget(session, effect.id);
                 Layout.OpenPanel("main", { instance: effect.id });
             } else if (effect.type === "delete-chat") {
+                unregisterTarget(session, effect.id);
                 update(session, (list) => {
                     for (let i = list.length - 1; i >= 0; i--) {
                         if (list[i].id === effect.id) {
@@ -323,6 +263,46 @@ module.exports = plugin.defineWindow((ctx) => {
         return [s, s.agent, model];
     }
 
+    // Ctrl+Return in the host quote editor: send that one quote as the side chat's next turn.
+    function sendRequested(target) {
+        const info = targets[target];
+        if (info == null) {
+            return;
+        }
+        const { session, id } = info;
+        const live = state.sessions[session] && state.sessions[session][id];
+        if (live != null && live.status.kind === "running") {
+            return;
+        }
+        const items = PanelQuotes.TakeSend(target) || [];
+        const quote = items[0];
+        if (quote == null) {
+            return;
+        }
+        const question = buildQuestion("", [quote]);
+        if (question === "") {
+            return;
+        }
+        const [agent, model] = sessionChoice(session);
+        const now = System.Now();
+        const savedChat = machine.find(saved(session), id);
+        refresh();
+        dispatch(session, {
+            type: "followed-up",
+            session,
+            id,
+            question,
+            display: "",
+            quotes: [{ text: quote.text, comment: quote.comment || "" }],
+            now,
+            saved: savedChat,
+            agent,
+            model,
+        });
+    }
+
+    PanelQuotes.SendRequested.Connect((target) => sendRequested(target));
+
     const env = {
         I18n,
         Models: ctx.GetService("Models"),
@@ -331,75 +311,51 @@ module.exports = plugin.defineWindow((ctx) => {
         state,
         saved,
         editor,
-        commentEditor,
         copied: {},
         refresh,
         unread: (session, id) => unread[`${session}\n${id}`] === true,
         activate: (session, id) => activate(session, id),
+        targetKey,
+        registerTarget,
+        setBusy,
+        quotesList: (session, id) => PanelQuotes.List(targetKey(session, id)) || [],
+        quoteRevision: (session, id) => PanelQuotes.Revision(targetKey(session, id)) || 0,
         forget: (session, id) => {
             const key = draftKey(session, id);
             delete drafts[key];
-            delete pendingQuotes[key];
-            if (editingQuote != null && editingQuote.key === key) {
-                editingQuote = null;
-                commentEditor.SetText("");
-                commentEditor.Blur();
-                Popover.Close();
-            }
             if (activeDraft === key) {
                 activeDraft = null;
                 editor.SetText("");
             }
+            unregisterTarget(session, id);
         },
-        quotesFor,
-        addQuote,
-        removeQuote,
-        quoteEditing,
-        editingQuoteFor,
-        quoteCommentOpen,
-        toggleQuoteComment,
-        closeQuoteComment,
         followUp: (session, id, text) => {
             const typed = (text || "").trim();
             const key = draftKey(session, id);
-            const quotes = pendingQuotes[key] || [];
             const live = state.sessions[session] && state.sessions[session][id];
             const savedChat = machine.find(saved(session), id);
             if ((live == null && savedChat == null) || (live != null && live.status.kind === "running")) {
                 return;
             }
-            const parts = [];
-            if (typed !== "") {
-                parts.push(typed);
-            }
-            for (const quote of quotes) {
-                const block = quoteBlock(quote.text);
-                const comment = (quote.comment || "").trim();
-                parts.push(comment === "" ? block : `${block}\n\n${comment}`);
-            }
-            const question = parts.join("\n\n");
+            const quotes = PanelQuotes.Drain(targetKey(session, id)) || [];
+            const question = buildQuestion(typed, quotes);
             if (question === "") {
                 return;
             }
             const [agent, model] = sessionChoice(session);
             const now = System.Now();
             editor.SetText("");
-            if (activeDraft != null) {
-                drafts[activeDraft] = "";
+            if (activeDraft === key) {
+                drafts[key] = "";
             }
-            if (editingQuote != null && editingQuote.key === key) {
-                editingQuote = null;
-                commentEditor.SetText("");
-                commentEditor.Blur();
-                Popover.Close();
-            }
-            delete pendingQuotes[key];
             refresh();
             dispatch(session, {
                 type: "followed-up",
                 session,
                 id,
                 question,
+                display: typed,
+                quotes,
                 now,
                 saved: savedChat,
                 agent,
@@ -419,13 +375,6 @@ module.exports = plugin.defineWindow((ctx) => {
             });
         },
     };
-
-    ctx.AddPopover({
-        id: "quote-comment",
-        title: I18n.T("followUp.quoteCommentTitle"),
-        width: 320,
-        render: (view, props) => getPanel().quoteComment(env, view, props),
-    });
 
     ctx.AddCommand({
         id: "ask",
@@ -451,6 +400,7 @@ module.exports = plugin.defineWindow((ctx) => {
             const now = System.Now();
             counter += 1;
             const id = `${now.toString(16)}${counter.toString(16).padStart(4, "0")}`;
+            registerTarget(session.id, id);
             dispatch(session.id, {
                 type: "asked",
                 session: session.id,
@@ -487,10 +437,16 @@ module.exports = plugin.defineWindow((ctx) => {
                 delete unread[key];
                 task.defer(refresh);
             }
+            registerTarget(props.sessionId, id);
+            const [phase] = machine.view(state, saved(props.sessionId), props.sessionId, id);
+            setBusy(props.sessionId, id, phase.kind === "running");
             return getPanel().render(env, view, props);
         },
         label: (view, props) => getPanel().label(env, view, props),
-        onFocus: (props) => env.activate(props.sessionId, props.instance ?? ""),
+        onFocus: (props) => {
+            registerTarget(props.sessionId, props.instance ?? "");
+            env.activate(props.sessionId, props.instance ?? "");
+        },
         onClose: (props) => {
             if (props.instance) {
                 env.forget(props.sessionId, props.instance);

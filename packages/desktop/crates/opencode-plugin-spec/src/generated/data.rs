@@ -135,6 +135,17 @@ pub struct UiSelectOption {
 }
 impl_record!(UiSelectOption, ["value", "label"], [], []);
 
+/// One pending or sent quote card in a plugin panel (for example a `/btw` sidechat).
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PanelQuote {
+    /// The quoted text.
+    pub text: String,
+    /// The comment saved with the quote, or an empty string.
+    pub comment: String,
+}
+impl_record!(PanelQuote, ["text", "comment"], [], []);
+
 /// The panels' shared file sidebar.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]

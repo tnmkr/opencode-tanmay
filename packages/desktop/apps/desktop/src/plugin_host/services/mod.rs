@@ -19,6 +19,7 @@ mod net;
 pub mod notifications;
 #[cfg(all(feature = "office", not(target_arch = "wasm32")))]
 pub(crate) mod office;
+pub mod panel_quotes;
 mod plugins;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod power;
@@ -182,6 +183,7 @@ pub fn get_service(ctx: &mut HostCtx<'_>, vmx: &Rc<Vmx>, name: &str) -> JsResult
         "Windows" => super::aux_windows::build(ctx, vmx, obj)?,
         "Timeline" => timeline::build(ctx, vmx, obj)?,
         "Comments" => comments::build(ctx, vmx, obj)?,
+        "PanelQuotes" => panel_quotes::build(ctx, vmx, obj)?,
         _ => return Err(JsError::runtime(format!("there is no service {name:?}"))),
     }
     if let Some(pin) = JsObj::pin(ctx, obj) {
@@ -623,6 +625,9 @@ pub fn dep_version(app: &App, dep: &Dep) -> u64 {
         }
         Dep::Comments(sid) => {
             comments::version(app, sid).hash(&mut h);
+        }
+        Dep::PanelQuotes(target) => {
+            crate::quote::panel_quotes_version(app, target).hash(&mut h);
         }
         Dep::CustomDiff(id) => {
             super::native::custom_diff::version(app, *id).hash(&mut h);
