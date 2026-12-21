@@ -528,6 +528,7 @@ pub static UI_MARKDOWN_PROPS: PropsSpec = PropsSpec::new("UiMarkdownProps", Some
     PropSpec::new("highlights", PropType::List("string"), false),
     PropSpec::new("selectable", PropType::Bool, false),
     PropSpec::new("streaming", PropType::Bool, false),
+    PropSpec::new("onQuote", PropType::Handler, false),
 ]);
 
 /// `UiMetricProps`.

@@ -17,5 +17,6 @@
   "retry": "Retry",
   "copy": "Copy answer",
   "followUp.placeholder": "Ask a follow-up…",
-  "followUp.send": "Send"
+  "followUp.send": "Send",
+  "followUp.removeQuote": "Remove quote"
 }

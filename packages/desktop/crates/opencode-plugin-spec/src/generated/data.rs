@@ -21,7 +21,7 @@ pub struct UiEvent {
     pub key: Option<String>,
     /// A `hover` event: true as the pointer enters, false as it leaves.
     pub entered: Option<bool>,
-    /// A `submit` event: the field's text.
+    /// A `submit` event: the field's text; or an `onQuote` event from `ui.markdown`: the selected text.
     pub text: Option<String>,
     /// A `change` event: the new state.
     pub checked: Option<bool>,

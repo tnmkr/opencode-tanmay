@@ -186,6 +186,7 @@ impl opencode_kernel::Feature<App> for PluginHostFeature {
         builder.register_slot(&services::composer_state::COMPOSER_GHOST);
         builder.register_slot(&services::composer_state::COMPOSER_ATTACHMENTS);
         builder.register_slot(&services::comments::COMMENTS_BRIDGE);
+        builder.register_slot(&ui::quote_selection::QUOTE_SELECTION);
         #[cfg(not(all(target_arch = "wasm32", rune_wasm_split)))]
         builder.register_slot(&super::native::custom_diff::CUSTOM_DIFFS);
         builder.add_visibility("plugin_host.visibility", |s, shown, _tx| {
@@ -229,6 +230,26 @@ impl opencode_kernel::Feature<App> for PluginHostFeature {
                 })
                 .above("plugin.tooltip")
                 .with_key(ui::dnd::on_key),
+        );
+        builder.register_overlay(
+            opencode_kernel::OverlayRegistration::<App>::new("plugin.quote_toolbar")
+                .with_render(crate::overlays::layer::FLOATING_CHROME, |s, cx| {
+                    let p = &crate::palette::pal(s.dark(cx));
+                    ui::quote_selection::overlay(s, p, cx)
+                })
+                .above("overlay.quote_toolbar"),
+        );
+        builder.register_escape_layer(
+            opencode_kernel::EscapeLayer::<App>::new(
+                "escape.plugin_quote",
+                crate::overlays::escape_band::CHROME,
+                |s| ui::quote_selection::offered(s),
+                |s, _, tx| {
+                    tx.instant();
+                    ui::quote_selection::dismiss(s);
+                },
+            )
+            .after("escape.quote"),
         );
         builder.register_overlay(
             opencode_kernel::OverlayRegistration::<App>::new("plugin.dialog.standard")

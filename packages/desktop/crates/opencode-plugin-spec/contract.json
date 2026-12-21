@@ -1,6 +1,6 @@
 {
   "$comment": "The OpenCode plugin contract: the single source of truth for TypeScript plugin declarations (plugins/opencode.d.ts), plugin.toml schema, API docs and the host's Rust decoders. Edit this file, then run `cargo run -p opencode-plugin-spec -- --write`. Type strings use the canonical contract DSL; `integer` is a whole number (JS `number`), `buffer` maps to `Uint8Array`, and `*Async` methods return `Promise<T>`.",
-  "contract": "1.21",
+  "contract": "1.22",
   "versioning": {
     "format": "MAJOR.MINOR",
     "rules": [
@@ -637,7 +637,7 @@
       { "name": "kind", "type": "UiEventKind", "doc": "What happened." },
       { "name": "key", "type": "string?", "doc": "The `key` of the element the event came from." },
       { "name": "entered", "type": "boolean?", "doc": "A `hover` event: true as the pointer enters, false as it leaves." },
-      { "name": "text", "type": "string?", "doc": "A `submit` event: the field's text." },
+      { "name": "text", "type": "string?", "doc": "A `submit` event: the field's text; or an `onQuote` event from `ui.markdown`: the selected text." },
       { "name": "checked", "type": "boolean?", "doc": "A `change` event: the new state." },
       { "name": "path", "type": "string?", "doc": "A `select` event: the picked path." },
       { "name": "value", "type": "string?", "doc": "A `change` event of `ui.segmented`: the picked item's id." },
@@ -1122,7 +1122,8 @@
       { "name": "lineHeight", "type": "number?", "doc": "Body line height in points." },
       { "name": "highlights", "type": "{ string }?", "doc": "Words to highlight, such as search matches." },
       { "name": "selectable", "type": "boolean?", "doc": "The user can select and copy it. Defaults to true." },
-      { "name": "streaming", "type": "boolean?", "doc": "The source is still growing: the host keeps the last block open." }
+      { "name": "streaming", "type": "boolean?", "doc": "The source is still growing: the host keeps the last block open." },
+      { "name": "onQuote", "type": "UiHandler?", "since": "1.22", "doc": "Runs with `event.text` holding the selected text when the user presses the floating Quote button over a selection in this Markdown." }
     ] },
     { "name": "UiVirtualListProps", "kind": "record", "extends": ["UiLayoutProps"], "doc": "`ui.virtualList` props. Native: windowing, the height cache and scroll anchoring stay in the host; The plugin builds only the rows that come into view.", "fields": [
       { "name": "count", "type": "integer", "doc": "How many rows." },

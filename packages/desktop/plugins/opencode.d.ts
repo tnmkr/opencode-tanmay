@@ -1,4 +1,4 @@
-// OpenCode plugin contract 1.21: TypeScript ambient declarations for Psychoscript JS plugins.
+// OpenCode plugin contract 1.22: TypeScript ambient declarations for Psychoscript JS plugins.
 // Generated from crates/opencode-plugin-spec/contract.json by `cargo run -p opencode-plugin-spec -- --write`. Do not edit.
 // Type-check plugins with `tsc --noEmit -p plugins/tsconfig.json`.
 
@@ -441,7 +441,7 @@ interface UiEvent {
     key?: string;
     /** A `hover` event: true as the pointer enters, false as it leaves. */
     entered?: boolean;
-    /** A `submit` event: the field's text. */
+    /** A `submit` event: the field's text; or an `onQuote` event from `ui.markdown`: the selected text. */
     text?: string;
     /** A `change` event: the new state. */
     checked?: boolean;
@@ -4872,6 +4872,11 @@ interface UiMarkdownProps {
     selectable?: boolean;
     /** The source is still growing: the host keeps the last block open. */
     streaming?: boolean;
+    /**
+     * Runs with `event.text` holding the selected text when the user presses the floating Quote button over a selection in this Markdown.
+     * @since 1.22
+     */
+    onQuote?: UiHandler;
 }
 
 /** `ui.virtualList` props. Native: windowing, the height cache and scroll anchoring stay in the host; The plugin builds only the rows that come into view. */

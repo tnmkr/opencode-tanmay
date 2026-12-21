@@ -709,6 +709,14 @@ fn markdown(a: &mut NodeArgs) -> Result<El, String> {
     if let Some(lh) = a.number("lineHeight") {
         md = md.body_font(session_view::style::MD.lh(lh as f32));
     }
+    let on_quote = a.press_later("onQuote");
+    let owner = a.string("key").unwrap_or_default().to_owned();
     let none: Vec<(&[std::ops::Range<usize>], rune_kit::Highlight)> = Vec::new();
-    Ok(session_view::style::markdown_styled::<App, _>(&pal, &source, 0.0, a.flag("streaming"), md, none, Vec::new(), None, &[], None, None))
+    let el = session_view::style::markdown_styled::<App, _>(&pal, &source, 0.0, a.flag("streaming"), md, none, Vec::new(), None, &[], None, None);
+    let Some(on_quote) = on_quote else {
+        return Ok(el);
+    };
+    Ok(el.on_selection_change(move |app: &mut App, change: &rune::SelectionChange, tx: &mut Tx| {
+        super::quote_selection::changed(app, &owner, &on_quote, change, tx);
+    }))
 }

@@ -58,6 +58,48 @@ module.exports = plugin.defineWindow((ctx) => {
         }
     });
 
+    // Quotes selected inside a side-chat answer wait above its composer until sent.
+    const pendingQuotes = {};
+
+    function quotesFor(session, id) {
+        return pendingQuotes[draftKey(session, id)] || [];
+    }
+
+    function quoteBlock(text) {
+        return text
+            .split("\n")
+            .map((line) => (line === "" ? ">" : `> ${line}`))
+            .join("\n");
+    }
+
+    function addQuote(session, id, text) {
+        const quote = (text || "").trim();
+        if (quote === "") {
+            return;
+        }
+        const key = draftKey(session, id);
+        pendingQuotes[key] = (pendingQuotes[key] || []).concat([{ text: quote }]);
+        activate(session, id);
+        editor.Focus();
+        refresh();
+    }
+
+    function removeQuote(session, id, index) {
+        const key = draftKey(session, id);
+        const list = pendingQuotes[key];
+        if (!list || index < 0 || index >= list.length) {
+            return;
+        }
+        const next = list.slice();
+        next.splice(index, 1);
+        if (next.length === 0) {
+            delete pendingQuotes[key];
+        } else {
+            pendingQuotes[key] = next;
+        }
+        refresh();
+    }
+
     function sessionChoice(sessionId) {
         const s = Sessions.Get(sessionId);
         if (s == null || s.id === "") {
@@ -214,13 +256,32 @@ module.exports = plugin.defineWindow((ctx) => {
         forget: (session, id) => {
             const key = draftKey(session, id);
             delete drafts[key];
+            delete pendingQuotes[key];
             if (activeDraft === key) {
                 activeDraft = null;
                 editor.SetText("");
             }
         },
+        quotesFor,
+        addQuote,
+        removeQuote,
         followUp: (session, id, text) => {
-            const question = (text || "").trim();
+            const typed = (text || "").trim();
+            const key = draftKey(session, id);
+            const quotes = pendingQuotes[key] || [];
+            const live = state.sessions[session] && state.sessions[session][id];
+            const savedChat = machine.find(saved(session), id);
+            if ((live == null && savedChat == null) || (live != null && live.status.kind === "running")) {
+                return;
+            }
+            const parts = [];
+            if (typed !== "") {
+                parts.push(typed);
+            }
+            for (const quote of quotes) {
+                parts.push(quoteBlock(quote.text));
+            }
+            const question = parts.join("\n\n");
             if (question === "") {
                 return;
             }
@@ -230,13 +291,15 @@ module.exports = plugin.defineWindow((ctx) => {
             if (activeDraft != null) {
                 drafts[activeDraft] = "";
             }
+            delete pendingQuotes[key];
+            refresh();
             dispatch(session, {
                 type: "followed-up",
                 session,
                 id,
                 question,
                 now,
-                saved: machine.find(saved(session), id),
+                saved: savedChat,
                 agent,
                 model,
             });

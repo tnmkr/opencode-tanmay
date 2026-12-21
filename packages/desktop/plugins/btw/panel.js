@@ -214,12 +214,31 @@ const COMPOSER = Object.freeze({
     key: "btw-composer",
     w: "full",
     gap: 8,
-    align: "end",
     pad: 8,
     radius: 10,
     fill: "surface-2",
     border: "border-base",
     borderWidth: 0.5,
+});
+const COMPOSER_ROW = Object.freeze({ key: "btw-follow-up-row", w: "full", gap: 8, align: "end" });
+const QUOTE_CARD = Object.freeze({
+    w: "full",
+    gap: 6,
+    align: "center",
+    pad: 6,
+    radius: 6,
+    fill: "surface-1",
+    border: "border-base",
+    borderWidth: 0.5,
+});
+const QUOTE_TEXT = Object.freeze({
+    size: 12,
+    weight: "regular",
+    lineHeight: 18,
+    color: "text-weak",
+    wrap: true,
+    grow: 1,
+    minW: 0,
 });
 
 function meta(words, truncate) {
@@ -276,7 +295,7 @@ function prompt(env, view, key, question, agent, model, stamp) {
 
 // The answer (`text-part`): Markdown at 14, and under it, while hovered, Copy answer with its
 // agent, model and duration.
-function answered(env, view, key, answer, agent, model, duration) {
+function answered(env, view, key, answer, agent, model, duration, onQuote) {
     const I18n = env.I18n;
     const marks = env.copied[key];
     const copied = marks != null && marks.answer === answer;
@@ -314,7 +333,7 @@ function answered(env, view, key, answer, agent, model, duration) {
         footer.push(meta(parts.join(" \u00b7 "), true));
     }
     return ui.col({ ...ANSWER, key: `btw-answer-${key}` }, [
-        ui.markdown({ source: answer, lineHeight: 25.2, w: "full" }),
+        ui.markdown({ key: `btw-answer-md-${key}`, source: answer, lineHeight: 25.2, w: "full", onQuote }),
         ui.row(ANSWER_FOOTER, footer),
     ]);
 }
@@ -352,44 +371,72 @@ function failed(env, view, session, id, failure, key) {
     ]);
 }
 
+function quoteCard(env, session, id, quote, index) {
+    const tip = env.I18n.T("followUp.removeQuote");
+    const preview = quote.text.length > 240 ? `${quote.text.slice(0, 240).trimEnd()}…` : quote.text;
+    return ui.row({ ...QUOTE_CARD, key: `btw-quote-${index}` }, [
+        ui.text(
+            preview
+                .split("\n")
+                .map((line) => (line === "" ? ">" : `> ${line}`))
+                .join("\n"),
+            QUOTE_TEXT
+        ),
+        ui.iconButton({
+            key: `btw-quote-remove-${index}`,
+            icon: "close",
+            label: tip,
+            help: tip,
+            size: "small",
+            variant: "ghost-muted",
+            onPress: () => env.removeQuote(session, id, index),
+        }),
+    ]);
+}
+
 // The follow-up composer under the conversation. `Mod+Enter` or Send submits; the field is
 // disabled while the latest turn is running.
 function composer(env, view, session, id, running) {
     const I18n = env.I18n;
     const look = `${env.Theme.Current().id}:${env.Theme.IsDark()}:${I18n.Locale().id}`;
-    const empty = env.editor.Text().trim() === "";
+    const quotes = env.quotesFor(session, id);
+    const empty = env.editor.Text().trim() === "" && quotes.length === 0;
+    const quoteVersion = quotes.map((quote) => quote.text).join("\u0000");
     return view.Memo(
         `btw-composer-${id}`,
-        `${running}:${empty}:${env.editor.Version()}:${look}`,
-        () =>
-            ui.col({ w: "full", align: "center" }, [
-                ui.col(COMPOSER_WRAP, [
-                    ui.row(COMPOSER, [
-                        ui.field({
-                            key: "btw-follow-up",
-                            editor: env.editor,
-                            multiline: true,
-                            grow: 1,
-                            shrink: true,
-                            minW: 0,
-                            minH: 36,
-                            maxH: 160,
-                            placeholder: I18n.T("followUp.placeholder"),
-                            label: I18n.T("followUp.placeholder"),
-                            disabled: running,
-                            onSubmit: (event) => env.followUp(session, id, event.text),
-                        }),
-                        ui.button({
-                            key: "btw-follow-up-send",
-                            text: I18n.T("followUp.send"),
-                            variant: "outline",
-                            size: "small",
-                            disabled: running || empty,
-                            onPress: () => env.followUp(session, id, env.editor.Text()),
-                        }),
-                    ]),
-                ]),
-            ])
+        `${running}:${empty}:${quoteVersion}:${env.editor.Version()}:${look}`,
+        () => {
+            const rows = quotes.map((quote, index) => quoteCard(env, session, id, quote, index));
+            rows.push(
+                ui.row(COMPOSER_ROW, [
+                    ui.field({
+                        key: "btw-follow-up",
+                        editor: env.editor,
+                        multiline: true,
+                        grow: 1,
+                        shrink: true,
+                        minW: 0,
+                        minH: 36,
+                        maxH: 160,
+                        placeholder: I18n.T("followUp.placeholder"),
+                        label: I18n.T("followUp.placeholder"),
+                        disabled: running,
+                        onSubmit: (event) => env.followUp(session, id, event.text),
+                    }),
+                    ui.button({
+                        key: "btw-follow-up-send",
+                        text: I18n.T("followUp.send"),
+                        variant: "outline",
+                        size: "small",
+                        disabled: running || empty,
+                        onPress: () => env.followUp(session, id, env.editor.Text()),
+                    }),
+                ])
+            );
+            return ui.col({ w: "full", align: "center" }, [
+                ui.col(COMPOSER_WRAP, [ui.col(COMPOSER, rows)]),
+            ]);
+        }
     );
 }
 
@@ -422,11 +469,12 @@ panel.render = function (env, view, props) {
                 const answer = turn.answer;
                 const duration = turn.duration;
                 const took = marks != null && marks.answer === answer;
+                const onQuote = (event) => env.addQuote(session, id, event.text);
                 body.push(
                     view.Memo(
                         `btw-answer-${key}`,
                         `${answer}:${agent}:${model}:${duration}:${took}:${look}`,
-                        () => answered(env, view, key, answer, agent, model, duration)
+                        () => answered(env, view, key, answer, agent, model, duration, onQuote)
                     )
                 );
             }
