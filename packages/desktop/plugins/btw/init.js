@@ -102,7 +102,7 @@ module.exports = plugin.defineWindow((ctx) => {
         refresh();
     }
 
-    function toggleQuoteComment(session, id, quoteId) {
+    function toggleQuoteComment(session, id, quoteId, anchorKey) {
         if (quoteEditing(session, id, quoteId)) {
             closeQuoteComment();
             return;
@@ -114,11 +114,12 @@ module.exports = plugin.defineWindow((ctx) => {
         editingQuote = { key: draftKey(session, id), quoteId };
         commentEditor.SetText(quote.comment || "");
         refresh();
+        const anchor = anchorKey || `btw-quote-${quoteId}`;
         Popover.Open({
             id: "quote-comment",
-            anchorKey: "btw-composer",
-            side: "top",
-            align: "start",
+            anchorKey: anchor,
+            side: anchor === "plugin-quote-anchor" ? "bottom" : "top",
+            align: anchor === "plugin-quote-anchor" ? "center" : "start",
             gap: 8,
             data: { session, id, quoteId },
         });
@@ -157,7 +158,7 @@ module.exports = plugin.defineWindow((ctx) => {
         pendingQuotes[key] = (pendingQuotes[key] || []).concat([{ id: quoteId, text: quote, comment: "" }]);
         activate(session, id);
         refresh();
-        toggleQuoteComment(session, id, quoteId);
+        toggleQuoteComment(session, id, quoteId, "plugin-quote-anchor");
     }
 
     function removeQuote(session, id, quoteId) {
@@ -422,7 +423,7 @@ module.exports = plugin.defineWindow((ctx) => {
     ctx.AddPopover({
         id: "quote-comment",
         title: I18n.T("followUp.quoteCommentTitle"),
-        width: 360,
+        width: 320,
         render: (view, props) => getPanel().quoteComment(env, view, props),
     });
 

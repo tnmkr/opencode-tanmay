@@ -5,6 +5,8 @@
 //! Quote button the timeline uses; pressing it runs the plugin handler with `event.text` holding
 //! the selection. This is separate from the main composer's quote state and toolbar.
 
+use std::cell::Cell;
+
 use rune::{Anim, Cx, El, SelectionChange, Spring, TextStyle, Transition, Tx, icon, row, text};
 use rune_psychoscript::{Data, Press};
 use session_view::composer::composer_fill;
@@ -20,9 +22,15 @@ struct Offer {
     press: Press,
 }
 
-#[derive(Default)]
 pub struct Selection {
     offer: Option<Offer>,
+    anchor: Cell<Option<[f32; 4]>>,
+}
+
+impl Default for Selection {
+    fn default() -> Self {
+        Self { offer: None, anchor: Cell::new(None) }
+    }
 }
 
 /// Registered by `PluginHostFeature`; zero fields on `struct App`.
@@ -110,24 +118,48 @@ fn toolbar_shell(p: &Pal, button: El) -> El {
         .child(button)
 }
 
-/// The `FLOATING_CHROME` overlay: the floating Quote button over the plugin Markdown selection.
+/// The `FLOATING_CHROME` overlay: the floating Quote button over the plugin Markdown selection,
+/// plus the invisible anchor the plugin's floating comment popover opens beside.
 pub fn overlay(s: &App, p: &Pal, cx: &mut Cx<App>) -> Vec<El> {
-    if s.kernel.slots.get(&QUOTE_SELECTION).offer.is_none() {
-        return Vec::new();
+    let slot = s.kernel.slots.get(&QUOTE_SELECTION);
+    let has_offer = slot.offer.is_some();
+    let mut placement: Option<(f32, f32, f32, f32, [f32; 4], Vec<[f32; 4]>)> = None;
+    if has_offer {
+        let rects = cx.selection_rects();
+        if !rects.is_empty() {
+            let origin = cx.layout_with("zoomed", |r| [r[0], r[1]]).unwrap_or([0.0, 0.0]);
+            let view = cx
+                .layout_with("zoomed", move |r| [r[0] - origin[0], r[1] - origin[1], r[2], r[3]])
+                .unwrap_or([0.0, 0.0, 1280.0, 800.0]);
+            let rel: Vec<[f32; 4]> = rects.into_iter().map(|r| [r[0] - origin[0], r[1] - origin[1], r[2], r[3]]).collect();
+            let first = rel[0];
+            let last = rel[rel.len() - 1];
+            let top = rel.iter().map(|r| r[1]).fold(first[1], f32::min);
+            let bottom = rel.iter().map(|r| r[1] + r[3]).fold(last[1] + last[3], f32::max);
+            let left = rel.iter().map(|r| r[0]).fold(first[0], f32::min);
+            let right = rel.iter().map(|r| r[0] + r[2]).fold(first[0] + first[2], f32::max);
+            let anchor = [left, top, (right - left).max(1.0), (bottom - top).max(1.0)];
+            slot.anchor.set(Some(anchor));
+            placement = Some((left, right, top, bottom, view, rel));
+        }
     }
-    let rects = cx.selection_rects();
-    let Some(&first) = rects.first() else { return Vec::new() };
-    let origin = cx.layout_with("zoomed", |r| [r[0], r[1]]).unwrap_or([0.0, 0.0]);
-    let view = cx
-        .layout_with("zoomed", move |r| [r[0] - origin[0], r[1] - origin[1], r[2], r[3]])
-        .unwrap_or([0.0, 0.0, 1280.0, 800.0]);
-    let rects: Vec<[f32; 4]> = rects.into_iter().map(|r| [r[0] - origin[0], r[1] - origin[1], r[2], r[3]]).collect();
-    let first = [first[0] - origin[0], first[1] - origin[1], first[2], first[3]];
-    let last = rects[rects.len() - 1];
-    let top = rects.iter().map(|r| r[1]).fold(first[1], f32::min);
-    let bottom = rects.iter().map(|r| r[1] + r[3]).fold(last[1] + last[3], f32::max);
-    let left = rects.iter().map(|r| r[0]).fold(first[0], f32::min);
-    let right = rects.iter().map(|r| r[0] + r[2]).fold(first[0] + first[2], f32::max);
+    let mut out = Vec::new();
+    if let Some([x, y, w, h]) = slot.anchor.get() {
+        out.push(
+            rune::el()
+                .key("plugin-quote-anchor")
+                .absolute(x, y)
+                .w(w)
+                .h(h)
+                .opacity(0.0)
+                .focusable(false)
+                .inert(),
+        );
+    }
+    if !has_offer {
+        return out;
+    }
+    let Some((left, right, top, bottom, view, rects)) = placement else { return out };
     let size = cx.layout_size("plugin-quote-toolbar").map(|[w, h]| (w, h));
     let opacity = if size.is_some() { 1.0 } else { 0.0 };
     let (w, h) = size.unwrap_or((88.0, 28.0));
@@ -142,15 +174,17 @@ pub fn overlay(s: &App, p: &Pal, cx: &mut Cx<App>) -> Vec<El> {
         (vy + vh - h - GAP).max(vy + GAP)
     };
     let x = ((left + right - w) / 2.0).max(vx + GAP).min((vx + GAP).max(vx + vw - w - GAP));
+    let _ = rects;
     let button = button_shell(p)
         .hover(p.hover)
         .press(p.pressed)
         .on_press(move |app: &mut App, tx: &mut Tx| activate(app, tx));
-    vec![
+    out.push(
         toolbar_shell(p, button)
             .absolute(x, y)
             .unmirrored()
             .paint_contained_self()
             .opacity(opacity),
-    ]
+    );
+    out
 }

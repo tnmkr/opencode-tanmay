@@ -380,7 +380,6 @@ function failed(env, view, session, id, failure, key) {
 
 function quoteCard(env, session, id, quote) {
     const I18n = env.I18n;
-    const editing = env.quoteEditing(session, id, quote.id);
     const comment = (quote.comment || "").trim();
     const commentTip = I18n.T(comment === "" ? "followUp.addQuoteComment" : "followUp.editQuoteComment");
     const removeTip = I18n.T("followUp.removeQuote");
@@ -394,7 +393,7 @@ function quoteCard(env, session, id, quote) {
             QUOTE_TEXT
         ),
     ];
-    if (comment !== "" && !editing) {
+    if (comment !== "") {
         body.push(ui.text(comment, QUOTE_COMMENT));
     }
     const rows = [
@@ -412,24 +411,17 @@ function quoteCard(env, session, id, quote) {
                 },
                 body
             ),
-            ui.iconButton({
-                key: `btw-quote-comment-${quote.id}`,
-                icon: "comment",
-                label: commentTip,
-                help: commentTip,
-                size: "small",
-                variant: "ghost-muted",
-                onPress: () => env.toggleQuoteComment(session, id, quote.id),
-            }),
-            ui.iconButton({
-                key: `btw-quote-remove-${quote.id}`,
-                icon: "close",
-                label: removeTip,
-                help: removeTip,
-                size: "small",
-                variant: "ghost-muted",
-                onPress: () => env.removeQuote(session, id, quote.id),
-            }),
+            ui.row({ key: `btw-quote-actions-${quote.id}`, gap: 4, align: "center", revealOnHover: true }, [
+                ui.iconButton({
+                    key: `btw-quote-remove-${quote.id}`,
+                    icon: "close",
+                    label: removeTip,
+                    help: removeTip,
+                    size: "small",
+                    variant: "ghost-muted",
+                    onPress: () => env.removeQuote(session, id, quote.id),
+                }),
+            ]),
         ]),
     ];
     return ui.col({ ...QUOTE_CARD, key: `btw-quote-${quote.id}` }, rows);
@@ -459,21 +451,21 @@ panel.quoteComment = function (env, view, props) {
         ui.field({
             key: "btw-quote-comment-popover-field",
             editor: env.commentEditor,
-            multiline: true,
             grow: 1,
             shrink: true,
             minW: 0,
-            minH: 36,
-            maxH: 140,
+            minH: 32,
             placeholder: I18n.T("followUp.quoteCommentPlaceholder"),
             label: I18n.T("followUp.quoteCommentPlaceholder"),
             onSubmit: () => env.closeQuoteComment(),
         }),
         ui.row({ key: "btw-quote-comment-popover-actions", w: "full", gap: 8, justify: "end", align: "center" }, [
-            ui.button({
+            ui.iconButton({
                 key: "btw-quote-comment-done",
-                text: I18n.T("followUp.quoteCommentDone"),
-                variant: "outline",
+                icon: "check",
+                label: I18n.T("followUp.quoteCommentDone"),
+                help: I18n.T("followUp.quoteCommentDone"),
+                variant: "neutral",
                 size: "small",
                 onPress: () => env.closeQuoteComment(),
             }),
