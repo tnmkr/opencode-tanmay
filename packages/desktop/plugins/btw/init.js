@@ -1,8 +1,8 @@
 // Desktop's built-in BTW plugin (`packages/gui-plugins/src/btw`): `/btw <question>` asks the
-// session's model a one-shot side question (`POST /api/session/:id/generate`), without adding
-// to the conversation, and shows it in a tab of its own: the question as a prompt, Working while
-// it runs, then the answer as a reply, or why it failed with Retry. Each tab's chat is kept in
-// the session's store until the tab closes.
+// session's model a side question (`POST /api/session/:id/generate`), without adding to the
+// conversation, and shows it in a tab of its own. Each tab is a side chat: the question as a
+// prompt, Working while it runs, the answer as a reply, and a composer for follow-up questions.
+// Each tab's chat is kept in the session's store until the tab closes.
 
 const plugin = require("@opencode/plugin");
 const machine = require("./machine");
@@ -33,6 +33,59 @@ module.exports = plugin.defineWindow((ctx) => {
     // Ids handed out by this window, so two asks in one millisecond differ.
     let counter = 0;
 
+    // One composer editor shared by every side-chat tab; each tab keeps its own draft while
+    // another is focused.
+    const editor = ctx.CreateEditor("");
+    const drafts = {};
+    let activeDraft = null;
+
+    function draftKey(session, id) {
+        return `${session}\n${id}`;
+    }
+
+    function activate(session, id) {
+        const key = draftKey(session, id);
+        if (activeDraft != null && activeDraft !== key) {
+            drafts[activeDraft] = editor.Text();
+        }
+        activeDraft = key;
+        editor.SetText(drafts[key] ?? "");
+    }
+
+    editor.Changed.Connect((text) => {
+        if (activeDraft != null) {
+            drafts[activeDraft] = text;
+        }
+    });
+
+    function sessionChoice(sessionId) {
+        const s = Sessions.Get(sessionId);
+        if (s == null || s.id === "") {
+            return [null, null];
+        }
+        const model =
+            s.modelId && s.modelId !== ""
+                ? { providerID: s.providerId || "", id: s.modelId, variant: s.variant }
+                : null;
+        return [s.agent, model];
+    }
+
+    function sidePrompt(turns) {
+        const history = [];
+        for (let i = 0; i + 1 < turns.length; i++) {
+            const turn = turns[i];
+            if (turn.answer != null && turn.answer !== "") {
+                history.push(`User: ${turn.question}\n\nAssistant: ${turn.answer}`);
+            }
+        }
+        const last = turns[turns.length - 1];
+        const question = last ? last.question : "";
+        if (history.length === 0) {
+            return `${INSTRUCTIONS}\n\n${question}`;
+        }
+        return `${INSTRUCTIONS}\n\nEarlier in this side conversation:\n\n${history.join("\n\n---\n\n")}\n\nUser: ${question}`;
+    }
+
     function saved(session) {
         const v = chats.Get(session);
         return v && typeof v === "object" && Array.isArray(v.chats) ? v.chats : [];
@@ -60,12 +113,13 @@ module.exports = plugin.defineWindow((ctx) => {
         }
     }
 
-    function generate(session, id, attempt, question) {
+    function generate(session, id, attempt, turns) {
+        const prompt = sidePrompt(turns);
         // No client deadline: the server ends a stalled request with the provider's timeouts and
         // answers it as a failure (`packages/gui-plugins/src/btw/model.ts`, `opencode#67674`).
         task.spawn(async () => {
             const res = await Server.RequestAsync("POST", `/api/session/${session}/generate`, {
-                prompt: `${INSTRUCTIONS}\n\n${question}`,
+                prompt,
             });
             if (!res.ok) {
                 const message = res.error ? res.error.trim() : null;
@@ -101,34 +155,23 @@ module.exports = plugin.defineWindow((ctx) => {
             refresh();
         }
         for (const effect of effects) {
-            if (effect.type === "persist-question") {
-                const info = effect.info;
+            if (effect.type === "persist-chat") {
+                const doc = effect.chat;
                 update(session, (list) => {
-                    list.push({
-                        id: effect.id,
-                        question: info.question,
-                        agent: info.agent,
-                        model: info.model,
-                        created: info.created,
-                    });
+                    let found = false;
+                    for (let i = 0; i < list.length; i++) {
+                        if (list[i].id === effect.id) {
+                            list[i] = doc;
+                            found = true;
+                            break;
+                        }
+                    }
+                    if (!found) {
+                        list.push(doc);
+                    }
                 });
             } else if (effect.type === "open-tab") {
                 Layout.OpenPanel("main", { instance: effect.id });
-            } else if (effect.type === "persist-answer") {
-                update(session, (list) => {
-                    for (const c of list) {
-                        if (c.id === effect.id) {
-                            c.answer = effect.answer;
-                            c.duration = effect.duration;
-                            if (effect.agent && effect.agent !== "") {
-                                c.agent = effect.agent;
-                            }
-                            if (effect.model) {
-                                c.model = effect.model;
-                            }
-                        }
-                    }
-                });
             } else if (effect.type === "delete-chat") {
                 update(session, (list) => {
                     for (let i = list.length - 1; i >= 0; i--) {
@@ -138,7 +181,7 @@ module.exports = plugin.defineWindow((ctx) => {
                     }
                 });
             } else if (effect.type === "generate") {
-                generate(session, effect.id, effect.attempt, effect.question);
+                generate(session, effect.id, effect.attempt, effect.turns);
             }
         }
     }
@@ -163,11 +206,43 @@ module.exports = plugin.defineWindow((ctx) => {
         System,
         state,
         saved,
+        editor,
         copied: {},
         refresh,
         unread: (session, id) => unread[`${session}\n${id}`] === true,
+        activate: (session, id) => activate(session, id),
+        forget: (session, id) => {
+            const key = draftKey(session, id);
+            delete drafts[key];
+            if (activeDraft === key) {
+                activeDraft = null;
+                editor.SetText("");
+            }
+        },
+        followUp: (session, id, text) => {
+            const question = (text || "").trim();
+            if (question === "") {
+                return;
+            }
+            const [agent, model] = sessionChoice(session);
+            const now = System.Now();
+            editor.SetText("");
+            if (activeDraft != null) {
+                drafts[activeDraft] = "";
+            }
+            dispatch(session, {
+                type: "followed-up",
+                session,
+                id,
+                question,
+                now,
+                saved: machine.find(saved(session), id),
+                agent,
+                model,
+            });
+        },
         retry: (session, id) => {
-            const [, agent, model] = routed();
+            const [agent, model] = sessionChoice(session);
             dispatch(session, {
                 type: "retried",
                 session,
@@ -243,9 +318,15 @@ module.exports = plugin.defineWindow((ctx) => {
             return getPanel().render(env, view, props);
         },
         label: (view, props) => getPanel().label(env, view, props),
+        onFocus: (props) => env.activate(props.sessionId, props.instance ?? ""),
         onClose: (props) => {
             if (props.instance) {
-                delete env.copied[props.instance];
+                env.forget(props.sessionId, props.instance);
+                for (const key of Object.keys(env.copied)) {
+                    if (key.indexOf(`${props.instance}:`) === 0) {
+                        delete env.copied[key];
+                    }
+                }
                 delete unread[`${props.sessionId}\n${props.instance}`];
                 dispatch(props.sessionId, {
                     type: "removed",
